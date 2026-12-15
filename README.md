@@ -1,11 +1,11 @@
 # Tandroid Launcher
 
-一个基于 **Jetpack Compose for TV** 的 Android TV / Google TV 启动器。目标设备：Sony A80J（Google TV，Android 10）。
+一个基于 **Jetpack Compose for TV** 的 Android TV / Google TV 启动器。支持 Android 8.0 及以上的电视和盒子，主要测试设备：Sony A80J（Google TV，Android 10）。内存较小的老设备会自动进入「低性能模式」（设置 → 性能模式）。
 
 ## 环境
 
 - Android Studio（最新稳定版，自带 JDK 21 即可）
-- SDK：compileSdk 35，minSdk 29
+- SDK：compileSdk 35，minSdk 26（Android 8.0）
 - 模拟器：Device Manager → TV → *Television (1080p)* → 系统镜像选 **Google TV, arm64-v8a**
 
 ## 本地预览（推荐工作流）

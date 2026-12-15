@@ -119,6 +119,23 @@ class HdmiRepository(private val context: Context) {
         }
     }
 
+    /**
+     * The TV's HDMI ports for the control centre (top-level inputs only, not the CEC devices behind
+     * them), each with whether something is connected. Empty on devices without HDMI inputs.
+     */
+    fun ports(): List<Pair<HdmiInput, Boolean>> {
+        val tim = tim ?: return emptyList()
+        return runCatching {
+            tim.tvInputList
+                .filter { it.type == TvInputInfo.TYPE_HDMI && it.isPassthroughInput && it.parentId == null }
+                .map { info ->
+                    val connected = runCatching { tim.getInputState(info.id) }.getOrNull() == TvInputManager.INPUT_STATE_CONNECTED
+                    HdmiInput(info.id, label(info)) to connected
+                }
+                .sortedBy { it.first.label }
+        }.getOrDefault(emptyList())
+    }
+
     /** Switch the TV to that input (opens the TV's input app on it). */
     fun switchTo(input: HdmiInput): Boolean {
         val intent = Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(input.id))

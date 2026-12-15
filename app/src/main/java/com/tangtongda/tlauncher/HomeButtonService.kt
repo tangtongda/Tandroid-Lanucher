@@ -37,7 +37,11 @@ class HomeButtonService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         // Pick up launchers installed after the service started (re-scan at most once a minute).
         if (SystemClock.uptimeMillis() - homesAt > 60_000) refreshHomes()
-        if (pkg !in homes || HomeOverride.bypassed()) return
+        if (pkg !in homes) {
+            rememberApp(pkg) // 控制中心 → 最近使用
+            return
+        }
+        if (HomeOverride.bypassed()) return
         // Another launcher with its own Home-button service would fight us forever (each one
         // pulling itself back to the front). If we've jumped 4 times in 4 s, stand down for a bit.
         val now = SystemClock.uptimeMillis()
@@ -57,6 +61,18 @@ class HomeButtonService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    private val launchable = HashMap<String, Boolean>()
+
+    /** Record apps the user opens (ones with a launcher entry; not us, not system overlays). */
+    private fun rememberApp(pkg: String) {
+        if (pkg == packageName || pkg == "android" || pkg == "com.android.systemui") return
+        val ok = launchable.getOrPut(pkg) {
+            packageManager.getLeanbackLaunchIntentForPackage(pkg) != null ||
+                packageManager.getLaunchIntentForPackage(pkg) != null
+        }
+        if (ok) com.tangtongda.tlauncher.data.RecentApps.record(this, pkg)
+    }
 }
 
 /** Shared between the service and the app (same process). */

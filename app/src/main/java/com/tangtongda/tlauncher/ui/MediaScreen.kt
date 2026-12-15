@@ -236,11 +236,45 @@ private fun rememberThumbnail(item: MediaItem): ImageBitmap? {
     val thumb by produceState<ImageBitmap?>(initialValue = null, item.uri) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                context.contentResolver.loadThumbnail(item.uri, android.util.Size(384, 216), null).asImageBitmap()
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    context.contentResolver.loadThumbnail(item.uri, android.util.Size(384, 216), null)
+                } else {
+                    legacyThumbnail(context, item)
+                }?.asImageBitmap()
             }.getOrNull()
         }
     }
     return thumb
+}
+
+/**
+ * Android 8/9: no ContentResolver.loadThumbnail yet. Videos and images use MediaStore's own
+ * thumbnails; audio uses the cover embedded in the file, if any.
+ */
+@Suppress("DEPRECATION")
+private fun legacyThumbnail(context: android.content.Context, item: MediaItem): android.graphics.Bitmap? {
+    val cr = context.contentResolver
+    val id = android.content.ContentUris.parseId(item.uri)
+    return when (item.kind) {
+        MediaKind.Video -> android.provider.MediaStore.Video.Thumbnails.getThumbnail(
+            cr, id, android.provider.MediaStore.Video.Thumbnails.MINI_KIND, null,
+        )
+        MediaKind.Image -> android.provider.MediaStore.Images.Thumbnails.getThumbnail(
+            cr, id, android.provider.MediaStore.Images.Thumbnails.MINI_KIND, null,
+        )
+        MediaKind.Audio -> {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, item.uri)
+                retriever.embeddedPicture?.let { bytes ->
+                    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                }
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+    }
 }
 
 private fun formatDuration(ms: Long): String {

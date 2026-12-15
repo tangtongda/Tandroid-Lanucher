@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
@@ -54,7 +58,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class SettingsPage { Main, About, Disclaimer }
+internal enum class SettingsPage { Main, About, Disclaimer }
 
 private sealed interface CheckState {
     data object Idle : CheckState
@@ -63,44 +67,75 @@ private sealed interface CheckState {
     data class Failed(val message: String) : CheckState
 }
 
+/** Which page of Tandroid 设置 is showing; Back steps from a sub-page to the list first. */
+internal class SettingsNav {
+    var page by mutableStateOf(SettingsPage.Main)
+
+    /** True if it went back a page; false if already on the list (the caller closes the panel). */
+    fun back(): Boolean {
+        if (page == SettingsPage.Main) return false
+        page = SettingsPage.Main
+        return true
+    }
+}
+
 /**
- * Tandroid Launcher's own settings (the gear at the top right): Home button, update check,
- * about, disclaimer, and a way into the TV's system settings. A side panel on the right, like
- * Google TV's quick settings. Back goes from a sub-page to the list, then closes.
+ * Tandroid 设置 opened from the home screen's 设置 tile: the same frosted-glass panel as in the
+ * control centre, on the left over a fully blurred home screen.
  */
 @Composable
 fun LauncherSettingsDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var page by remember { mutableStateOf(SettingsPage.Main) }
+    val nav = remember { SettingsNav() }
     Dialog(
-        onDismissRequest = { if (page != SettingsPage.Main) page = SettingsPage.Main else onDismiss() },
+        onDismissRequest = { if (!nav.back()) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-            Column(
-                Modifier
-                    .width(400.dp)
-                    .fillMaxHeight()
-                    .background(Color(0xF7181C24))
-                    .padding(horizontal = 28.dp, vertical = 32.dp),
-            ) {
-                when (page) {
-                    SettingsPage.Main -> MainPage(
-                        onAbout = { page = SettingsPage.About },
-                        onDisclaimer = { page = SettingsPage.Disclaimer },
-                        onUpdateFound = { release ->
-                            UpdateOffer.release = release // the update prompt takes it from here
-                            onDismiss()
-                        },
-                        onSystemSettings = {
-                            context.startSafely(Intent(Settings.ACTION_SETTINGS))
-                            onDismiss()
-                        },
-                    )
-                    SettingsPage.About -> AboutPage()
-                    SettingsPage.Disclaimer -> DisclaimerPage()
-                }
-            }
+        FrostedWindow()
+        Box(Modifier.fillMaxSize()) {
+            FrostBackground(dim = 0.45f)
+            LauncherSettingsPanel(nav, onDismiss, Modifier.align(Alignment.Center))
+        }
+    }
+}
+
+/**
+ * Overlay window setup: no system dim (the frosted background, [FrostBackground], does the
+ * darkening). The blur itself is our own snapshot ([Frost]), since window blur only exists on
+ * some Android 12+ devices.
+ */
+@Composable
+internal fun FrostedWindow(@Suppress("UNUSED_PARAMETER") blur: Int = 0) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0f)
+    }
+}
+
+/**
+ * Tandroid 设置 itself (Home button, HDMI, performance, update check, about, disclaimer, system
+ * settings), laid out directly on the frosted background: centred in the free space left of the
+ * control centre, or centred on screen when opened from the 设置 tile.
+ */
+@Composable
+internal fun LauncherSettingsPanel(nav: SettingsNav, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // No panel of its own: the rows sit straight on the frosted background, like Apple's.
+    Column(modifier.width(420.dp).heightIn(max = 470.dp)) {
+        when (nav.page) {
+            SettingsPage.Main -> MainPage(
+                onAbout = { nav.page = SettingsPage.About },
+                onDisclaimer = { nav.page = SettingsPage.Disclaimer },
+                onUpdateFound = { release ->
+                    UpdateOffer.release = release // the update prompt takes it from here
+                    onDismiss()
+                },
+                onSystemSettings = {
+                    context.startSafely(Intent(Settings.ACTION_SETTINGS))
+                    onDismiss()
+                },
+            )
+            SettingsPage.About -> AboutPage()
+            SettingsPage.Disclaimer -> DisclaimerPage()
         }
     }
 }
@@ -124,10 +159,15 @@ private fun MainPage(
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
-    Text("Tandroid 设置", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(20.dp))
+    Text("Tandroid 设置", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+    Spacer(Modifier.height(12.dp))
     // Scrolls when the list is taller than the screen; focus moving down brings rows into view.
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // The list scrolls, and a scroll area clips: leave room around the rows so the focused one
+    // (slightly enlarged, white outline) isn't cut off at the edges.
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         val tv = remember { DefaultHome.isTv(context) }
         SettingsRow(
             title = if (tv) "主页键" else "设为默认桌面",
@@ -161,6 +201,20 @@ private fun MainPage(
                 hdmi.clearIgnored()
                 hdmiIgnored = 0
             }
+        }
+        val perfSetting = PerfMode.setting
+        SettingsRow(
+            title = "性能模式：${perfSetting.label}",
+            subtitle = when (perfSetting) {
+                PerfMode.Setting.Auto ->
+                    if (PerfMode.lowEndDevice) "本机内存较小，已简化背景和动画 · 按 OK 切换"
+                    else "本机性能足够，使用完整效果 · 按 OK 切换"
+                PerfMode.Setting.Lite -> "不显示背景大图，天气和页面切换不播放动画 · 按 OK 切换"
+                PerfMode.Setting.Full -> "始终使用背景大图和动画 · 按 OK 切换"
+            },
+        ) {
+            val all = PerfMode.Setting.entries
+            PerfMode.set(context, all[(all.indexOf(perfSetting) + 1) % all.size])
         }
         SettingsRow(
             title = "检查更新",
@@ -202,7 +256,7 @@ private fun AboutPage() {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Brush.linearGradient(listOf(Color(0xFF3A8DFF), Color(0xFF8B5CF6))), RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
             .padding(18.dp),
     ) {
         Column {
@@ -239,7 +293,7 @@ private fun DisclaimerPage() {
         "本应用只联网获取天气、背景图和版本更新信息，不收集、不上传个人数据。",
     )
     val scroll = rememberScrollState()
-    Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.verticalScroll(scroll).padding(horizontal = 6.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         paragraphs.forEachIndexed { i, text -> FocusParagraph(text, requestFocus = i == 0) }
     }
 }
@@ -291,25 +345,24 @@ private fun SettingsRow(
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.touchClickable(onClick = onClick),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(16.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        // Same glass as the control centre: focus lightens the row and outlines it in white.
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), shape = RoundedCornerShape(16.dp)),
+            focusedBorder = Border(BorderStroke(2.dp, Color.White.copy(alpha = 0.95f)), shape = RoundedCornerShape(16.dp)),
+        ),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.06f),
+            containerColor = Color.White.copy(alpha = 0.10f),
             contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
+            focusedContainerColor = Color.White.copy(alpha = 0.28f),
+            focusedContentColor = Color.White,
         ),
     ) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(2.dp))
-            Text(
-                subtitle,
-                fontSize = 12.sp,
-                // On the white focused card the coloured status would be unreadable: use dark grey there.
-                color = if (focused) Color.Black.copy(alpha = 0.6f) else subtitleColor,
-                maxLines = 2,
-            )
+            Text(subtitle, fontSize = 12.sp, color = subtitleColor, maxLines = 2)
         }
     }
 }

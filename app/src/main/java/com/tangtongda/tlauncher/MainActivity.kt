@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
         }
 
         com.tangtongda.tlauncher.ui.UiSounds.warmUp(this)
+        com.tangtongda.tlauncher.ui.PerfMode.init(this)
 
         setContent {
             TLauncherTheme {

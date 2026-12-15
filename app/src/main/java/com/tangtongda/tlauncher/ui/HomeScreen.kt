@@ -205,6 +205,9 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
     val storeState by vm.storeState.collectAsStateWithLifecycle()
     val hdmiPrompt by vm.hdmiPrompt.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
+    var showControl by remember { mutableStateOf(false) }
+    var showRecents by remember { mutableStateOf(false) }
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     val askMediaPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         vm.onMediaPermissionResult()
     }
@@ -214,7 +217,10 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
         shortcuts = shortcuts,
         onShortcutClick = { shortcut ->
             when (shortcut.action) {
-                com.tangtongda.tlauncher.data.ACTION_LAUNCHER_SETTINGS -> showSettings = true
+                com.tangtongda.tlauncher.data.ACTION_LAUNCHER_SETTINGS -> {
+                    Frost.capture(activity)
+                    showSettings = true
+                }
                 else -> vm.launchShortcut(shortcut)
             }
         },
@@ -237,9 +243,40 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
         storeState = storeState,
         onInstallCatalog = vm::installCatalog,
         onSettings = vm::openSettings, // gear = system settings; the 设置 tile opens ours
+        onControlCenter = {
+            Frost.capture(activity) // frosted background for the overlay
+            showControl = true
+        },
     )
+    if (showControl) {
+        val online by vm.networkOnline.collectAsStateWithLifecycle()
+        ControlCenterDialog(
+            online = online,
+            ports = remember { vm.hdmiPorts() },
+            onSystem = vm::openSystem,
+            onInput = vm::switchToInput,
+            onLiveTv = vm::openLiveTv,
+            onLauncherSettings = { showSettings = true },
+            onDismiss = { showControl = false },
+            onRecents = { showRecents = true },
+        )
+    }
+    if (showRecents) {
+        val recents = remember { vm.recentApps() }
+        RecentsDialog(
+            apps = recents,
+            source = remember { vm.recentsSource() },
+            onOpen = { app ->
+                showRecents = false
+                vm.launch(app)
+            },
+            onClose = vm::closeRecent,
+            onCloseAll = { vm.closeAllRecents(recents) },
+            onDismiss = { showRecents = false },
+        )
+    }
     if (showSettings) LauncherSettingsDialog(onDismiss = { showSettings = false })
-    hdmiPrompt?.takeIf { !DefaultHome.promptVisible && !showSettings }?.let { input ->
+    hdmiPrompt?.takeIf { !DefaultHome.promptVisible && !showSettings && !showControl && !showRecents }?.let { input ->
         HdmiPromptDialog(input = input, onSwitch = vm::switchToHdmi, onDismiss = vm::dismissHdmi, onIgnore = vm::ignoreHdmi)
     }
 }
@@ -277,6 +314,7 @@ fun HomeContent(
     storeState: Map<String, StoreState> = emptyMap(),
     onInstallCatalog: (CatalogApp) -> Unit = {},
     onSettings: () -> Unit = {},
+    onControlCenter: () -> Unit = {},
     now: LocalDateTime? = null, // fixed time for previews
 ) {
     var tab by remember { mutableStateOf(HomeTab.Home) }
@@ -322,6 +360,21 @@ fun HomeContent(
     }
     // Back (and the remote's Home button while we're already in front) = top of 首页, first tile.
     var homeRequest by remember { mutableStateOf(0) }
+    // Opened 应用 / 媒体 from a tile: put focus on the page (its menu / first item) once it's there.
+    var focusPageEntry by remember { mutableStateOf(false) }
+    LaunchedEffect(tab, focusPageEntry) {
+        if (!focusPageEntry) return@LaunchedEffect
+        focusPageEntry = false
+        withFrameNanos { }
+        withFrameNanos { }
+        runCatching {
+            when (tab) {
+                HomeTab.Apps -> appsPageFocus.getValue(appsPage).requestFocus()
+                HomeTab.Media -> mediaEntry.requestFocus()
+                HomeTab.Home -> Unit
+            }
+        }
+    }
     fun goHome() {
         tab = HomeTab.Home
         homeRequest++
@@ -397,7 +450,18 @@ fun HomeContent(
             onClick = { tile ->
                 when (tile) {
                     is Tile.App -> latestAppClick(tile.app)
-                    is Tile.Shortcut -> latestShortcutClick(tile.shortcut)
+                    is Tile.Shortcut -> when (tile.shortcut.action) {
+                        // 应用 / 媒体 are pages of the launcher (no longer in the top bar).
+                        com.tangtongda.tlauncher.data.ACTION_OPEN_APPS -> {
+                            focusPageEntry = true
+                            tab = HomeTab.Apps
+                        }
+                        com.tangtongda.tlauncher.data.ACTION_OPEN_MEDIA -> {
+                            focusPageEntry = true
+                            tab = HomeTab.Media
+                        }
+                        else -> latestShortcutClick(tile.shortcut)
+                    }
                     Tile.WeatherTile -> {
                         showWeather = true
                     }
@@ -446,8 +510,12 @@ fun HomeContent(
     // Page content fades/slides up on tab switch (and on first open).
     val contentIn = remember { Animatable(0f) }
     LaunchedEffect(tab) {
-        contentIn.snapTo(0f)
-        contentIn.animateTo(1f, tween(350, easing = Emphasized))
+        if (PerfMode.lite) {
+            contentIn.snapTo(1f) // 低性能模式: no page-switch animation
+        } else {
+            contentIn.snapTo(0f)
+            contentIn.animateTo(1f, tween(350, easing = Emphasized))
+        }
     }
     // Nav bar tucks away once you scroll into the grid, and comes back when focused or at the top.
     var navFocused by remember { mutableStateOf(false) }
@@ -628,6 +696,7 @@ fun HomeContent(
                 down = downTarget,
                 onTab = { tab = it },
                 onSettings = onSettings,
+                onControlCenter = onControlCenter,
                 now = now,
             )
         }
@@ -888,7 +957,7 @@ private fun HeroBackdrop(tile: Tile?, backdrop: Backdrop?, accentOverride: Color
                 )
             },
     ) {
-        if (backdrop != null) {
+        if (backdrop != null && !PerfMode.lite) { // 低性能模式: gradient only, no full-screen pictures
             // Full-resolution image, cross-fading as focus moves. Coil caches it on disk.
             // No zoom/"Ken Burns": on the TV it redrew a full-screen bitmap every frame for 10 s
             // (jank while moving focus) and the upscaling made the picture look soft.
@@ -961,6 +1030,7 @@ private fun NavBar(
     onTab: (HomeTab) -> Unit,
     onSettings: () -> Unit,
     now: LocalDateTime?,
+    onControlCenter: () -> Unit = {},
 ) {
     var time by remember { mutableStateOf(now ?: LocalDateTime.now()) }
     if (now == null) {
@@ -985,7 +1055,9 @@ private fun NavBar(
     ) {
         // Like Google TV, pages switch as focus lands on them.
         val toGrid = Modifier.focusProperties { this.down = down }
-        for ((page, label) in listOf(HomeTab.Home to "Home", HomeTab.Apps to "App", HomeTab.Media to "Media")) {
+        // 应用 / 媒体 open from their tiles; the bar shows Home plus the page you're on.
+        val pages = listOfNotNull(HomeTab.Home to "Home", (tab to (if (tab == HomeTab.Apps) "应用" else "媒体")).takeIf { tab != HomeTab.Home })
+        for ((page, label) in pages) {
             NavTab(
                 label,
                 toGrid.focusRequester(tabFocus.getValue(page)),
@@ -996,7 +1068,8 @@ private fun NavBar(
         }
 
         Spacer(Modifier.weight(1f))
-        NavIcon(R.drawable.ic_sys_settings, "设置", toGrid, onSettings)
+        // Settings (Tandroid's and the TV's) live inside the control centre.
+        NavIcon(R.drawable.ic_nav_control, "控制中心", toGrid, onControlCenter)
         Spacer(Modifier.width(16.dp))
         Text(
             time.format(DateTimeFormatter.ofPattern("HH:mm")),
@@ -1045,20 +1118,26 @@ private fun NavTab(text: String, modifier: Modifier, selected: Boolean, onFocuse
 
 @Composable
 private fun NavIcon(iconRes: Int, label: String, modifier: Modifier, onClick: () -> Unit) {
+    // Round "glass" button like Apple's control-centre button: dark translucent disc with a thin
+    // light rim, so it reads on bright and dark backdrops alike; white when focused.
     Surface(
         onClick = onClick,
-        modifier = modifier.size(36.dp).touchClickable(onClick = onClick),
+        modifier = modifier.size(40.dp).touchClickable(onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), shape = CircleShape),
+            focusedBorder = Border(BorderStroke(1.dp, Color.Transparent), shape = CircleShape),
+        ),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.12f),
+            containerColor = Color.Black.copy(alpha = 0.28f),
             contentColor = TextPrimary,
             focusedContainerColor = Color.White,
             focusedContentColor = Color.Black,
         ),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(painter = painterResource(iconRes), contentDescription = label, modifier = Modifier.size(18.dp))
+            Icon(painter = painterResource(iconRes), contentDescription = label, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1258,7 +1337,7 @@ private fun RowScope.HomeTile(tile: Tile, grid: GridCallbacks) {
 }
 
 @Composable
-private fun AppArtwork(app: AppInfo) {
+internal fun AppArtwork(app: AppInfo) {
     val banner = rememberBitmap(app.banner)
     val icon = rememberBitmap(app.icon)
     when {
@@ -1411,33 +1490,32 @@ private fun ShortcutArtwork(shortcut: SystemShortcut) {
         return
     }
 
-    // Same look as the TV's own Settings tile: one centred glyph, no text (the focused tile's name
-    // is shown as the hero title anyway). White card, matching Play Store / YouTube / Kodi banners.
+    // Apple TV style: the whole tile in the app's colour, a white glyph floating in the middle
+    // (a soft shadow under it lifts it off the background). No text: the focused tile's name is
+    // shown as the hero title.
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFEEF1F5)))),
+            .background(Brush.verticalGradient(shortcut.gradient)),
         contentAlignment = Alignment.Center,
     ) {
         if (!shortcut.tinted) {
             Image(painterResource(shortcut.iconRes), contentDescription = shortcut.label, modifier = Modifier.size(58.dp))
         } else {
-            Icon(
-                painter = painterResource(shortcut.iconRes),
-                contentDescription = shortcut.label,
-                tint = shortcut.gradient.last(),
-                modifier = Modifier
-                    .size(56.dp)
-                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                    .drawWithContent {
-                        drawContent()
-                        // Diagonal multi-colour fill (top-left → bottom-right), like modern app icons.
-                        drawRect(
-                            Brush.linearGradient(shortcut.gradient, start = Offset.Zero, end = Offset(size.width, size.height)),
-                            blendMode = BlendMode.SrcIn,
-                        )
-                    },
-            )
+            Box(Modifier.size(54.dp)) {
+                Icon(
+                    painter = painterResource(shortcut.iconRes),
+                    contentDescription = null,
+                    tint = Color.Black.copy(alpha = 0.22f),
+                    modifier = Modifier.fillMaxSize().offset(y = 3.dp),
+                )
+                Icon(
+                    painter = painterResource(shortcut.iconRes),
+                    contentDescription = shortcut.label,
+                    tint = Color.White,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }
@@ -1526,7 +1604,7 @@ private fun dominantColor(drawable: Drawable): Color? = runCatching {
 }.getOrNull()
 
 @Composable
-private fun rememberBitmap(drawable: Drawable?): ImageBitmap? = remember(drawable) {
+internal fun rememberBitmap(drawable: Drawable?): ImageBitmap? = remember(drawable) {
     drawable?.let {
         runCatching {
             // A tile is ~250x150 px on a 1080p TV; cap the bitmap there (some apps ship 4K banners).

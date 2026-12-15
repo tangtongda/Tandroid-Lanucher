@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -107,10 +108,12 @@ fun DefaultHomePrompt() {
         ok = DefaultHome.homeButtonOk(context)
     }
     val openSettings: () -> Unit = {
-        val roles = context.getSystemService(RoleManager::class.java)
+        // RoleManager exists from Android 10; older phones go straight to the default-apps screen.
+        val roles = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
         when {
             tv -> context.startSafely(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME) ->
+            Build.VERSION.SDK_INT >= 29 && roles != null &&
+                roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME) ->
                 runCatching { roleLauncher.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME)) }
                     .onFailure { context.startSafely(Intent(Settings.ACTION_HOME_SETTINGS)) }
             else -> context.startSafely(Intent(Settings.ACTION_HOME_SETTINGS))

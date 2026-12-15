@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Control-centre glyph (two toggle switches), white, tinted at runtime. Drawn for this project. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- top switch: outlined track, knob on the right ("on") -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:pathData="M6.5,3.6h11a3.4,3.4 0,0 1,0 6.8h-11a3.4,3.4 0,0 1,0 -6.8z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M17.5,7m-2.1,0a2.1,2.1 0,1 1,4.2 0a2.1,2.1 0,1 1,-4.2 0" />
+    <!-- bottom switch: filled track with a hollow knob on the left -->
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M6.5,12.7h11a4.3,4.3 0,0 1,0 8.6h-11a4.3,4.3 0,0 1,0 -8.6zM6.5,17m-2.3,0a2.3,2.3 0,1 0,4.6 0a2.3,2.3 0,1 0,-4.6 0z" />
+</vector>

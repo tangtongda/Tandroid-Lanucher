@@ -26,10 +26,10 @@ android {
 
     defaultConfig {
         applicationId = "com.tangtongda.tlauncher"
-        minSdk = 29          // Sony A80J: Google TV / Android 10
+        minSdk = 26          // Android 8.0+; newer APIs are used behind SDK_INT checks (Sony A80J: Android 10)
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.7.3"
+        versionCode = 12
+        versionName = "0.8.0"
 
         // Shown under 设置 → 关于.
         buildConfigField("String", "BUILD_DATE", "\"${LocalDate.now()}\"")
@@ -75,6 +75,12 @@ android {
             "-opt-in=androidx.compose.ui.ExperimentalComposeUiApi",
             "-opt-in=androidx.tv.material3.ExperimentalTvMaterial3Api",
         )
+    }
+    // Supporting Android 8 with minSdk 26: any call to a newer API without a version check fails
+    // the release build instead of crashing on an old TV.
+    lint {
+        fatal += "NewApi"
+        checkReleaseBuilds = true
     }
     buildFeatures {
         compose = true

@@ -11,6 +11,11 @@
     <!-- 推荐应用: install downloaded APKs via the system installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 媒体库: videos / music / photos on USB drives (Android 13+: READ_MEDIA_*, older: READ_EXTERNAL_STORAGE) -->
+    <!-- 控制中心: show whether Bluetooth is on (only Android 11 and older need this to ask) -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <!-- 控制中心 → 最近使用: end an app's background process; usage access as a fallback list source -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- U 盘安装 on Android 11+: APKs aren't media, so reading them off a USB drive needs all-files access -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />

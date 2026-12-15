@@ -1,6 +1,5 @@
 package com.tangtongda.tlauncher.data
 
-import android.provider.Settings
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.Color
 import com.tangtongda.tlauncher.R
@@ -26,25 +25,28 @@ const val ACTION_LAUNCHER_SETTINGS = "com.tangtongda.tlauncher.action.LAUNCHER_S
 /** Pseudo action: open the TV's original home screen (handled by AppRepository, not an Intent action). */
 const val ACTION_STOCK_HOME = "com.tangtongda.tlauncher.action.STOCK_HOME"
 
+/** Pseudo actions: open the 应用 / 媒体 pages of the launcher (handled in HomeContent). */
+const val ACTION_OPEN_APPS = "com.tangtongda.tlauncher.action.OPEN_APPS"
+const val ACTION_OPEN_MEDIA = "com.tangtongda.tlauncher.action.OPEN_MEDIA"
+
+/**
+ * Built-in tiles, Apple-TV style: the whole tile in the app's colour (top → bottom gradient)
+ * with a white glyph floating in the middle.
+ */
 val defaultShortcuts = listOf(
     SystemShortcut(
-        id = "stock_home", label = "原桌面", iconRes = R.drawable.ic8_tvdesk, tinted = false,
-        action = ACTION_STOCK_HOME,
-        gradient = listOf(Color(0xFF46DFBC), Color(0xFF0EA487)),
+        id = "apps", label = "应用", iconRes = R.drawable.ic8_apps,
+        action = ACTION_OPEN_APPS, // 全部应用 / 推荐应用 / 从 USB 设备安装
+        gradient = listOf(Color(0xFF3DB5FF), Color(0xFF0A6CFF)), // blue, like App Store
+    ),
+    SystemShortcut(
+        id = "media", label = "媒体", iconRes = R.drawable.ic_sys_media,
+        action = ACTION_OPEN_MEDIA, // videos, music and photos on USB drives
+        gradient = listOf(Color(0xFFFF9F43), Color(0xFFFF2D55)), // orange → pink
     ),
     SystemShortcut(
         id = "settings", label = "设置", iconRes = R.drawable.ic_sys_settings,
-        action = ACTION_LAUNCHER_SETTINGS, // our own settings; the gear at the top right opens the system ones
-        gradient = listOf(Color(0xFF9AA4B2), Color(0xFF5B8DEF), Color(0xFF4B5563)), // grey with a blue sheen
-    ),
-    SystemShortcut(
-        id = "network", label = "网络", iconRes = R.drawable.ic8_network,
-        action = Settings.ACTION_WIFI_SETTINGS,
-        gradient = listOf(Color(0xFF2EE6D6), Color(0xFF3A8DFF), Color(0xFF8B5CF6)), // teal → blue → violet
-    ),
-    SystemShortcut(
-        id = "apps", label = "应用管理", iconRes = R.drawable.ic8_apps,
-        action = Settings.ACTION_APPLICATION_SETTINGS,
-        gradient = listOf(Color(0xFFFFB648), Color(0xFFFF5E8A), Color(0xFF8B5CF6)), // amber → pink → violet
+        action = ACTION_LAUNCHER_SETTINGS, // Tandroid 设置
+        gradient = listOf(Color(0xFF9A9AA0), Color(0xFF4A4A4F)), // grey, like Apple's Settings
     ),
 )

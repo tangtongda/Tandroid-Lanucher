@@ -98,7 +98,13 @@ fun WeatherScene(weather: Weather?, modifier: Modifier = Modifier) {
     val isDay = weather?.isDay ?: true
     val colors = weatherGradient(weather)
     val clock = remember { mutableFloatStateOf(0f) } // seconds
-    LaunchedEffect(Unit) {
+    // 低性能模式: a still sky (the clock stays at a fixed moment) instead of redrawing every frame.
+    val animate = !PerfMode.lite
+    LaunchedEffect(animate) {
+        if (!animate) {
+            clock.floatValue = 3f
+            return@LaunchedEffect
+        }
         val start = withFrameNanos { it }
         while (true) withFrameNanos { clock.floatValue = (it - start) / 1_000_000_000f }
     }

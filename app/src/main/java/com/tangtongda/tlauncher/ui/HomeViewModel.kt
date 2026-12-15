@@ -138,6 +138,36 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         hdmiPrefs.ignore(input.id)
     }
 
+    // ---------- 控制中心 ----------
+
+    /** Network up or not, for the control centre's 网络 tile. */
+    val networkOnline: StateFlow<Boolean> get() = online
+
+    fun hdmiPorts() = hdmiRepo.ports()
+
+    fun switchToInput(input: HdmiInput) {
+        if (!hdmiRepo.switchTo(input)) repo.launchLiveTv()
+    }
+
+    fun openSystem(action: String) = repo.launchSystem(action)
+
+    // ---------- 最近使用 ----------
+
+    private fun serviceOn() = DefaultHome.serviceEnabled(getApplication<Application>())
+
+    fun recentsSource() = com.tangtongda.tlauncher.data.RecentApps.source(getApplication<Application>(), serviceOn())
+
+    /** Recently used apps (installed, launchable, not us), most recent first. */
+    fun recentApps(): List<AppInfo> {
+        val all = apps.value.orEmpty().associateBy { it.packageName }
+        return com.tangtongda.tlauncher.data.RecentApps.packages(getApplication<Application>(), serviceOn())
+            .mapNotNull { all[it] }
+    }
+
+    fun closeRecent(app: AppInfo) = com.tangtongda.tlauncher.data.RecentApps.close(getApplication<Application>(), app.packageName)
+
+    fun closeAllRecents(list: List<AppInfo>) = list.forEach { closeRecent(it) }
+
     fun switchToHdmi() {
         val input = _hdmiPrompt.value ?: return
         _hdmiPrompt.value = null
