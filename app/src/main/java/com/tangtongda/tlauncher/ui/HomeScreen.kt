@@ -129,6 +129,7 @@ import com.tangtongda.tlauncher.data.CatalogApp
 import com.tangtongda.tlauncher.data.TvBrand
 import com.tangtongda.tlauncher.data.StoreState
 import com.tangtongda.tlauncher.data.Backdrop
+import com.tangtongda.tlauncher.data.GENERAL_KEY
 import com.tangtongda.tlauncher.data.MediaItem
 import com.tangtongda.tlauncher.data.MediaVolume
 import com.tangtongda.tlauncher.data.Weather
@@ -204,6 +205,9 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
     val weatherCity by vm.weatherCity.collectAsStateWithLifecycle()
     val catalog by vm.catalog.collectAsStateWithLifecycle()
     val storeState by vm.storeState.collectAsStateWithLifecycle()
+    val storeSearch by vm.storeSearch.collectAsStateWithLifecycle()
+    val storeSearching by vm.storeSearching.collectAsStateWithLifecycle()
+    val storeSearchFailed by vm.storeSearchFailed.collectAsStateWithLifecycle()
     val hdmiPrompt by vm.hdmiPrompt.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
     var showControl by remember { mutableStateOf(false) }
@@ -243,6 +247,10 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
         catalog = catalog,
         storeState = storeState,
         onInstallCatalog = vm::installCatalog,
+        storeSearch = storeSearch,
+        storeSearching = storeSearching,
+        storeSearchFailed = storeSearchFailed,
+        onSearchStore = vm::searchStore,
         onSettings = vm::openSettings, // gear = system settings; the 设置 tile opens ours
         onControlCenter = {
             Frost.capture(activity) // frosted background for the overlay
@@ -286,7 +294,7 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
 enum class HomeTab { Home, Media, Apps }
 
 /** Second-level menu on the App tab. */
-enum class AppsPage(val label: String) { All("全部应用"), Store("推荐应用"), Usb("从 USB 设备安装") }
+enum class AppsPage(val label: String) { All("全部应用"), Store("开放市场"), Usb("从 USB 设备安装") }
 
 // ---------- Stateless UI (used by previews too) ----------
 
@@ -314,6 +322,10 @@ fun HomeContent(
     catalog: List<CatalogApp> = emptyList(),
     storeState: Map<String, StoreState> = emptyMap(),
     onInstallCatalog: (CatalogApp) -> Unit = {},
+    storeSearch: List<CatalogApp> = emptyList(),
+    storeSearching: Boolean = false,
+    storeSearchFailed: Boolean = false,
+    onSearchStore: (String) -> Unit = {},
     onSettings: () -> Unit = {},
     onControlCenter: () -> Unit = {},
     now: LocalDateTime? = null, // fixed time for previews
@@ -431,8 +443,12 @@ fun HomeContent(
             rotation++
         }
     }
-    val heroBackdrop: Backdrop? = (hero as? Tile.App)
-        ?.let { backdrops[it.app.packageName] }
+    val heroBackdrop: Backdrop? = when (hero) {
+        is Tile.App -> backdrops[hero.app.packageName]
+        // Built-in tiles (应用 / 媒体 / 设置 / 系统应用): what's hot right now. 天气 keeps its sky.
+        is Tile.Shortcut, Tile.SystemFolder -> backdrops[GENERAL_KEY]
+        else -> null
+    }
         ?.takeIf { it.isNotEmpty() }
         ?.let { it[rotation % it.size] }
     // Built once (per move-mode / weather change) so tiles can skip recomposition when focus moves;
@@ -537,7 +553,6 @@ fun HomeContent(
             // 控制中心 → 背景: a chosen picture / preset instead of the per-app artwork. The big
             // clock only on 首页; on 应用 / 媒体 the picture is dimmed behind the page.
             WallpaperLayer(clock = tab == HomeTab.Home, weather = weather)
-            if (tab != HomeTab.Home) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
         } else {
             HeroBackdrop(
                 tile = hero,
@@ -546,6 +561,9 @@ fun HomeContent(
                 weather = weather,
             )
         }
+        // 应用 / 媒体: the picture stays visible but is dimmed well back, so cards and their small
+        // text read clearly on any image (a real blur needs Android 12; the A80J is Android 10).
+        if (tab != HomeTab.Home) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.68f)))
         // As the grid scrolls up, the picture fades to the page background, so lower rows sit on
         // one calm surface instead of a busy image (read in the draw phase: no recomposition).
         Box(
@@ -583,7 +601,7 @@ fun HomeContent(
                 }
                 if (tab == HomeTab.Apps) {
                     Spacer(Modifier.height(NavBarHeight + 24.dp))
-                    // Second-level menu: 全部应用 / 推荐应用 / 从 USB 设备安装. Like the top bar,
+                    // Second-level menu: 全部应用 / 开放市场 / 从 USB 设备安装. Like the top bar,
                     // the page switches as focus lands on an item.
                     Row(
                         Modifier
@@ -609,22 +627,16 @@ fun HomeContent(
                         }
                         AppsPage.Store -> {
                             Spacer(Modifier.height(24.dp))
-                            if (catalog.isEmpty()) {
-                                Text(
-                                    "推荐的应用都已经装好了",
-                                    color = TextSecondary,
-                                    fontSize = 15.sp,
-                                    modifier = Modifier.padding(horizontal = SideMargin),
-                                )
-                            } else {
-                                StoreSection(
-                                    apps = catalog,
-                                    states = storeState,
-                                    onInstall = onInstallCatalog,
-                                    showTitle = false,
-                                    modifier = Modifier.padding(horizontal = SideMargin),
-                                )
-                            }
+                            StoreSection(
+                                apps = catalog,
+                                states = storeState,
+                                onInstall = onInstallCatalog,
+                                searchHits = storeSearch,
+                                searching = storeSearching,
+                                searchFailed = storeSearchFailed,
+                                onSearch = onSearchStore,
+                                modifier = Modifier.padding(horizontal = SideMargin),
+                            )
                         }
                         AppsPage.Usb -> {
                             Spacer(Modifier.height(24.dp))

@@ -198,18 +198,18 @@ fun ControlCenterDialog(
                     RoundButton(R.drawable.ic_cc_display, "画面", active = false, modifier = hintOn("画面：显示与画质设置")) {
                         go { onSystem(Settings.ACTION_DISPLAY_SETTINGS) }()
                     }
-                    // 背景 (the HDMI prompt switch lives in Tandroid 设置).
-                    RoundButton(
-                        R.drawable.ic_cc_wallpaper, "背景", active = wallpaperActive,
-                        modifier = Modifier.focusRequester(wallpaperFocus).then(hintOn("背景：APP 背景 / 自选图片 / 预设风景")),
-                    ) {
-                        settingsOpen = false
-                        wallpaperOpen = true
+                    RoundButton(R.drawable.ic_cc_sound, "声音", active = false, modifier = hintOn("声音：$audio")) {
+                        go { onSystem(Settings.ACTION_SOUND_SETTINGS) }()
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    RoundButton(R.drawable.ic_cc_sound, "声音", active = false, modifier = hintOn("声音：$audio")) {
-                        go { onSystem(Settings.ACTION_SOUND_SETTINGS) }()
+                    // 背景: more used than 声音, so it sits on the bottom row next to 系统设置.
+                    RoundButton(
+                        R.drawable.ic_cc_wallpaper, "背景", active = wallpaperActive,
+                        modifier = Modifier.focusRequester(wallpaperFocus).then(hintOn("背景")),
+                    ) {
+                        settingsOpen = false
+                        wallpaperOpen = true
                     }
                     RoundButton(R.drawable.ic_sys_settings, "系统设置", active = false, modifier = hintOn("系统设置：电视的全部设置")) {
                         go { onSystem(Settings.ACTION_SETTINGS) }()

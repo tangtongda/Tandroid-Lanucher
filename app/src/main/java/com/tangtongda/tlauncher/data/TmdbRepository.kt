@@ -171,13 +171,46 @@ class TmdbTrendingSource(private val tmdb: TmdbClient) : BackdropSource {
 
     override suspend fun load(app: AppInfo): List<Backdrop>? {
         if (!looksLikeVideoApp(app)) return null
+        return mix()?.shuffled(dailyRandom(app.packageName))
+    }
+
+    /** TMDB trending + popular TV + popular movies, de-duplicated (unshuffled). */
+    fun mix(): List<Backdrop>? {
         val trending = tmdb.backdrops(tmdb.get("trending/all/week?language=zh-CN")?.optJSONArray("results"), "本周热门")
         val tv = tmdb.backdrops(tmdb.get("tv/popular?language=zh-CN")?.optJSONArray("results"), "热门剧集")
         val movies = tmdb.backdrops(tmdb.get("movie/popular?language=zh-CN")?.optJSONArray("results"), "热门电影")
-        val day = System.currentTimeMillis() / (24 * 60 * 60 * 1000L)
-        return (trending + tv + movies)
-            .distinctBy { it.imageUrl }
-            .shuffled(java.util.Random(app.packageName.hashCode() * 31L + day)) // stable for a day
-            .ifEmpty { null }
+        return (trending + tv + movies).distinctBy { it.imageUrl }.ifEmpty { null }
+    }
+}
+
+/** Same order for a key all day, a new order tomorrow. */
+fun dailyRandom(key: String): java.util.Random =
+    java.util.Random(key.hashCode() * 31L + System.currentTimeMillis() / (24 * 60 * 60 * 1000L))
+
+/**
+ * Last link of the chain, and the hero for built-in tiles (应用 / 媒体 / 设置 / 系统应用): what's
+ * hot right now: TMDB films and series (B站 charts when TMDB is unreachable), with every third
+ * picture an album from the music chart. Claims every app, so nothing is left on a bare tint.
+ */
+class GeneralSource(
+    private val tmdb: TmdbTrendingSource,
+    private val china: ChinaVideoSource,
+    private val music: MusicChartSource,
+) : BackdropSource {
+
+    override suspend fun load(app: AppInfo): List<Backdrop>? = forKey(app.packageName)
+
+    fun forKey(key: String): List<Backdrop>? {
+        val random = dailyRandom(key)
+        val video = (tmdb.mix() ?: china.charts()).orEmpty().shuffled(random)
+        val albums = music.chart().orEmpty().shuffled(random)
+        val out = ArrayList<Backdrop>(video.size + albums.size)
+        var a = 0
+        video.forEachIndexed { i, b ->
+            out += b
+            if (i % 2 == 1 && a < albums.size) out += albums[a++]
+        }
+        while (a < albums.size && video.isEmpty()) out += albums[a++]
+        return out.ifEmpty { null }
     }
 }

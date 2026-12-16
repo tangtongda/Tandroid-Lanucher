@@ -403,12 +403,32 @@ private fun OptionRow(
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                 Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.65f))
             }
-            val on = selected ?: toggle
+            if (selected == true) {
+                // Like Apple TV's lists: only the chosen row is marked, with a blue check.
+                androidx.compose.foundation.Canvas(Modifier.padding(start = 12.dp).width(24.dp).height(24.dp)) {
+                    val w = size.minDimension
+                    drawCircle(Color(0xFF0A84FF), radius = w / 2)
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(w * 0.28f, w * 0.52f)
+                        lineTo(w * 0.44f, w * 0.67f)
+                        lineTo(w * 0.73f, w * 0.36f)
+                    }
+                    drawPath(
+                        path, Color.White,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = w * 0.12f,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                        ),
+                    )
+                }
+            }
+            val on = toggle
             if (on != null) {
                 Box(
                     Modifier
                         .padding(start = 12.dp)
-                        .width(if (toggle != null) 40.dp else 20.dp)
+                        .width(40.dp)
                         .height(20.dp)
                         .background(if (on) Color(0xFF0A84FF) else Color.White.copy(alpha = 0.2f), RoundedCornerShape(50)),
                     contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,

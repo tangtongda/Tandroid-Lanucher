@@ -10,6 +10,7 @@ import com.tangtongda.tlauncher.data.Backdrop
 import com.tangtongda.tlauncher.data.SystemShortcut
 import com.tangtongda.tlauncher.data.ACTION_STOCK_HOME
 import com.tangtongda.tlauncher.data.BackdropRepository
+import com.tangtongda.tlauncher.data.GENERAL_KEY
 import com.tangtongda.tlauncher.data.MediaItem
 import com.tangtongda.tlauncher.data.MediaRepository
 import com.tangtongda.tlauncher.data.MediaVolume
@@ -215,7 +216,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Hero images per package name, resolved per app (own feed → its TMDB streaming service →
-     * TMDB trending for video apps → none). Apps without an entry fall back to banner / tint.
+     * TMDB trending for video apps → what's hot in films, TV and music). [GENERAL_KEY] holds that
+     * last list for the built-in tiles. Only with no network do tiles fall back to banner / tint.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val backdrops: StateFlow<Map<String, List<Backdrop>>> = combine(
@@ -226,7 +228,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     ) { list, _, _ -> list }
         .mapLatest { list ->
             coroutineScope {
-                list.map { app -> async { app.packageName to backdropRepo.forApp(app) } }
+                val general = async { GENERAL_KEY to backdropRepo.general() }
+                (list.map { app -> async { app.packageName to backdropRepo.forApp(app) } } + general)
                     .awaitAll()
                     .filter { it.second.isNotEmpty() }
                     .toMap()
@@ -324,7 +327,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (shortcut.action == ACTION_STOCK_HOME) repo.launchStockHome() else repo.launchSystem(shortcut.action)
     }
 
-    // ---------- 推荐应用 ----------
+    // ---------- 开放市场 ----------
 
     private val store = AppStoreRepository(app)
 
@@ -335,6 +338,38 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             appCatalog.filter { c -> installed.none { c.detect.containsMatchIn(it.packageName) || c.detect.containsMatchIn(it.label) } }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** 开放市场 search: F-Droid hits for the current query (apps already in the catalog or installed left out). */
+    private val _storeSearch = MutableStateFlow<List<CatalogApp>>(emptyList())
+    val storeSearch: StateFlow<List<CatalogApp>> = _storeSearch.asStateFlow()
+    /** F-Droid couldn't be reached for the last query. */
+    private val _storeSearchFailed = MutableStateFlow(false)
+    val storeSearchFailed: StateFlow<Boolean> = _storeSearchFailed.asStateFlow()
+    private val _storeSearching = MutableStateFlow(false)
+    val storeSearching: StateFlow<Boolean> = _storeSearching.asStateFlow()
+    private var storeSearchJob: Job? = null
+
+    fun searchStore(query: String) {
+        storeSearchJob?.cancel()
+        if (query.isBlank()) {
+            _storeSearch.value = emptyList()
+            _storeSearching.value = false
+            _storeSearchFailed.value = false
+            return
+        }
+        storeSearchJob = viewModelScope.launch {
+            delay(500) // typing on a remote is slow: search once it settles
+            _storeSearching.value = true
+            val hits = store.searchFDroid(query)
+            _storeSearchFailed.value = hits == null
+            val installed = apps.value.orEmpty()
+            _storeSearch.value = hits.orEmpty().filter { hit ->
+                installed.none { hit.detect.containsMatchIn(it.packageName) } &&
+                    appCatalog.none { it.source == hit.source || it.fallback == hit.source }
+            }
+            _storeSearching.value = false
+        }
+    }
 
     private val _storeState = MutableStateFlow<Map<String, StoreState>>(emptyMap())
     val storeState: StateFlow<Map<String, StoreState>> = _storeState.asStateFlow()

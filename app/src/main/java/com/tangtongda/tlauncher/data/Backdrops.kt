@@ -41,7 +41,8 @@ interface BackdropSource {
  *    for Netflix, Disney+ shows for Disney+…)
  * 3. Generic TMDB trending, only for apps that are video apps
  * 4. TMDB unreachable: Bilibili's film / TV-series charts (reachable in mainland China)
- * 5. Nothing: the hero falls back to the app's banner / tile color (Play Store, Settings, tools…)
+ * 5. Everything else (Play Store, tools, settings, built-in tiles): what's hot in films, TV and
+ *    music ([GeneralSource]). Only with no network at all does the hero fall back to a tint.
  *
  * (The "real" per-app API on Android TV is preview channels in TvProvider, but third-party
  * launchers aren't allowed to read other apps' channels, so these public feeds stand in.)
@@ -51,13 +52,18 @@ class BackdropRepository(context: Context) {
     private val cache = JsonCache(context)
     private val tmdb = TmdbClient(cache)
 
+    private val music = MusicChartSource(cache)
+    private val trending = TmdbTrendingSource(tmdb)
+    private val china = ChinaVideoSource(cache)
+
     private val sources: List<BackdropSource> = listOf(
         BilibiliSource(cache),
         YouTubeSource(cache, tmdb),
-        MusicChartSource(cache),
+        music,
         TmdbProviderSource(tmdb),
-        TmdbTrendingSource(tmdb),
-        ChinaVideoSource(cache), // TMDB unreachable (common on mainland networks): B站影视榜
+        trending,
+        china, // TMDB unreachable (common on mainland networks): B站影视榜
+        GeneralSource(trending, china, music), // everything else: what's hot in films, TV and music
     )
 
     /** Resolved lists per package, kept for 2 h; after that the chain runs again (and JsonCache
@@ -91,6 +97,9 @@ class BackdropRepository(context: Context) {
         return final
     }
 
+    /** Hero for built-in tiles (应用 / 媒体 / 设置 / 系统应用), cached like an app under [GENERAL_KEY]. */
+    suspend fun general(): List<Backdrop> = forApp(AppInfo(GENERAL_KEY, "热门"))
+
     /** Network came back: retry every app that ended up with nothing. */
     fun forgetEmpty() {
         memory.entries.removeIf { it.value.second.isEmpty() }
@@ -102,6 +111,9 @@ class BackdropRepository(context: Context) {
         const val RETRY_EMPTY_MS = 3 * 60 * 1000L
     }
 }
+
+/** Key of the general list in [BackdropRepository] results (built-in tiles use it). */
+const val GENERAL_KEY = "*general"
 
 /** Response cache in SharedPreferences: fresh within [ttlMs], otherwise refetch; stale data is used if the network fails. */
 class JsonCache(context: Context) {

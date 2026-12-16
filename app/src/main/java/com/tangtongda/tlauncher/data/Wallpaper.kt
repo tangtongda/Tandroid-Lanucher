@@ -90,6 +90,7 @@ object Wallpaper {
         save(context)
     }
 
+
     fun setShowClock(context: Context, value: Boolean) {
         showClock = value
         save(context)
