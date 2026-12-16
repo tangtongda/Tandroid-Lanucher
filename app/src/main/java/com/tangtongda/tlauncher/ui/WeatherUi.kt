@@ -98,20 +98,22 @@ fun WeatherScene(weather: Weather?, modifier: Modifier = Modifier) {
     val isDay = weather?.isDay ?: true
     val colors = weatherGradient(weather)
     val clock = remember { mutableFloatStateOf(0f) } // seconds
-    // 低性能模式: a still sky (the clock stays at a fixed moment) instead of redrawing every frame.
-    val animate = !PerfMode.lite
-    LaunchedEffect(animate) {
-        if (!animate) {
-            clock.floatValue = 3f
-            return@LaunchedEffect
-        }
+    // Falling snow and rain must move to read as weather, so the sky animates in 低性能模式 too,
+    // but it redraws every other frame there and uses fewer, simpler particles.
+    val lite = PerfMode.lite
+    LaunchedEffect(lite) {
         val start = withFrameNanos { it }
-        while (true) withFrameNanos { clock.floatValue = (it - start) / 1_000_000_000f }
+        var frame = 0
+        while (true) withFrameNanos {
+            if (!lite || frame++ % 2 == 0) clock.floatValue = (it - start) / 1_000_000_000f
+        }
     }
     val stars = remember { particles(70, 1) }
-    val clouds = remember { particles(6, 2) }
-    val drops = remember { particles(150, 3) }
-    val flakes = remember { particles(90, 4) }
+    val clouds = remember { List(7) { i -> softCloud(20 + i) } }
+    val drops = remember { particles(170, 3) }
+    val flakesFar = remember { particles(if (lite) 40 else 80, 4) }
+    val flakesMid = remember { particles(if (lite) 24 else 48, 5) }
+    val flakesNear = remember { particles(if (lite) 8 else 18, 6) }
 
     Canvas(modifier.fillMaxSize()) {
         val t = clock.floatValue
@@ -121,23 +123,28 @@ fun WeatherScene(weather: Weather?, modifier: Modifier = Modifier) {
         if (clear && !isDay) drawNight(t, stars)
         when (kind) {
             WeatherKind.Clear -> Unit
-            WeatherKind.PartlyCloudy -> drawClouds(t, clouds, count = 3, alpha = 0.55f, dark = false)
+            WeatherKind.PartlyCloudy -> drawClouds(t, clouds, count = 3, alpha = 0.7f, tone = CloudTone.White)
             WeatherKind.Fog -> drawFog(t)
             WeatherKind.Snow -> {
-                drawClouds(t, clouds, count = 5, alpha = 0.35f, dark = false)
-                drawSnow(t, flakes)
+                drawOvercast(Color(0xFFDCE3EC), 0.35f)
+                drawClouds(t, clouds, count = 6, alpha = 0.55f, tone = CloudTone.Snow)
+                drawSnow(t, flakesFar, flakesMid, flakesNear, soft = !lite)
+                drawGroundMist(Color.White, 0.18f)
             }
             else -> { // Cloudy, Drizzle, Rain, Thunder
-                drawClouds(t, clouds, count = 6, alpha = 0.45f, dark = kind != WeatherKind.Cloudy)
+                val rainy = kind != WeatherKind.Cloudy
+                drawOvercast(if (rainy) Color(0xFF3B4352) else Color(0xFF6E7A88), if (rainy) 0.45f else 0.3f)
+                drawClouds(t, clouds, count = 7, alpha = 0.6f, tone = if (rainy) CloudTone.Rain else CloudTone.Grey)
                 when (kind) {
-                    WeatherKind.Drizzle -> drawRain(t, drops, count = 60, speed = 0.7f)
-                    WeatherKind.Rain -> drawRain(t, drops, count = 130, speed = 1f)
+                    WeatherKind.Drizzle -> drawRain(t, drops, count = if (lite) 40 else 70, speed = 0.8f)
+                    WeatherKind.Rain -> drawRain(t, drops, count = if (lite) 80 else 150, speed = 1.1f)
                     WeatherKind.Thunder -> {
-                        drawRain(t, drops, count = 150, speed = 1.15f)
+                        drawRain(t, drops, count = if (lite) 90 else 170, speed = 1.25f)
                         drawLightning(t)
                     }
                     else -> Unit
                 }
+                if (rainy) drawGroundMist(Color(0xFFB8C2CF), 0.14f)
             }
         }
     }
@@ -222,45 +229,120 @@ private val lightCloud = Brush.verticalGradient(listOf(Color.White, Color(0xFFE6
 private val darkCloud = Brush.verticalGradient(listOf(Color(0xFFD5DBE3), Color(0xFFA9B2BF), Color(0xFF7D8796)), startY = 0f, endY = 0.56f)
 
 /** Clouds drifting slowly to the right and wrapping around; bigger ones are nearer and more opaque. */
-private fun DrawScope.drawClouds(t: Float, clouds: List<Particle>, count: Int, alpha: Float, dark: Boolean) {
-    val brush = if (dark) darkCloud else lightCloud
+// ---- Clouds: soft, volumetric (many overlapping radial puffs), drifting slowly ----
+
+private enum class CloudTone(val core: Color, val edge: Color) {
+    White(Color(0xFFFFFFFF), Color(0xFFE8EEF6)),
+    Snow(Color(0xFFF4F7FB), Color(0xFFC9D3E0)),
+    Grey(Color(0xFFC3CAD3), Color(0xFF8E98A5)),
+    Rain(Color(0xFF8F98A6), Color(0xFF5A6373)),
+}
+
+/** One cloud: a bank of puffs (offset x/y, radius, all relative to the cloud's width). */
+private class SoftCloud(val x: Float, val y: Float, val scale: Float, val speed: Float, val puffs: List<FloatArray>)
+
+private fun softCloud(seed: Int): SoftCloud {
+    val r = java.util.Random(seed.toLong())
+    val n = 7 + r.nextInt(5)
+    val puffs = List(n) { i ->
+        val u = i.toFloat() / (n - 1) // left → right along the cloud
+        // Taller in the middle, flatter at the ends, flat-ish bottom.
+        val hump = kotlin.math.sin(u * Math.PI).toFloat()
+        floatArrayOf(
+            u - 0.5f + (r.nextFloat() - 0.5f) * 0.08f,
+            -0.10f * hump + (r.nextFloat() - 0.5f) * 0.06f,
+            0.14f + 0.16f * hump + r.nextFloat() * 0.05f,
+        )
+    }
+    return SoftCloud(r.nextFloat(), r.nextFloat(), r.nextFloat(), r.nextFloat(), puffs)
+}
+
+private fun DrawScope.drawClouds(t: Float, clouds: List<SoftCloud>, count: Int, alpha: Float, tone: CloudTone) {
     clouds.take(count)
-        .sortedBy { it.s } // far (small) first, near (big) on top
+        .sortedBy { it.scale } // far (small) first, near (big) on top
         .forEachIndexed { i, c ->
-            val w = size.width * (0.22f + 0.22f * c.s)
+            val w = size.width * (0.30f + 0.30f * c.scale)
             val span = size.width + w * 2
-            val x = (c.x * span + t * size.width * (0.004f + 0.008f * c.s)).wrap(span) - w
-            val y = size.height * (0.04f + 0.40f * (i.toFloat() / count) + 0.06f * c.y)
-            withTransform({
-                translate(x, y)
-                scale(w, w, pivot = Offset.Zero)
-            }) {
-                drawPath(unitCloud, brush, alpha = (alpha * (0.65f + 0.5f * c.s)).coerceAtMost(0.95f))
+            val cx = (c.x * span + t * size.width * (0.003f + 0.007f * c.speed)).wrap(span) - w * 0.5f
+            val cy = size.height * (0.06f + 0.34f * (i.toFloat() / count) + 0.06f * c.y)
+            val a = (alpha * (0.6f + 0.5f * c.scale)).coerceAtMost(0.9f)
+            c.puffs.forEach { (dx, dy, pr) ->
+                val center = Offset(cx + dx * w, cy + dy * w)
+                val radius = pr * w
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to tone.core.copy(alpha = a),
+                        0.55f to tone.edge.copy(alpha = a * 0.55f),
+                        1f to tone.edge.copy(alpha = 0f),
+                        center = center, radius = radius,
+                    ),
+                    radius = radius, center = center,
+                )
             }
         }
 }
 
+/** Overcast: a heavier, darker band at the top of the sky. */
+private fun DrawScope.drawOvercast(color: Color, alpha: Float) {
+    drawRect(Brush.verticalGradient(0f to color.copy(alpha = alpha), 0.55f to color.copy(alpha = 0f)))
+}
+
+/** Haze near the ground (snowfall / rain blur the distance). */
+private fun DrawScope.drawGroundMist(color: Color, alpha: Float) {
+    drawRect(Brush.verticalGradient(0.55f to color.copy(alpha = 0f), 1f to color.copy(alpha = alpha)))
+}
+
+// ---- Rain: two depths of streaks slanted by a gusting wind ----
+
 private fun DrawScope.drawRain(t: Float, drops: List<Particle>, count: Int, speed: Float) {
-    val stroke = 1.4f.dp.toPx()
+    val slant = 0.18f + 0.06f * kotlin.math.sin(t * 0.3f) // wind gusts
     drops.take(count).forEach { d ->
-        val len = size.height * (0.035f + 0.03f * d.s)
-        val y = (d.y * size.height + t * size.height * speed * (0.9f + 0.5f * d.s)).wrap(size.height + len) - len
-        val x = (d.x * size.width - y * 0.12f).wrap(size.width)
+        val near = d.s > 0.7f
+        val len = size.height * (if (near) 0.07f else 0.035f) * (0.8f + 0.4f * d.p)
+        val v = size.height * speed * (if (near) 1.6f else 1.0f) * (0.9f + 0.3f * d.p)
+        val y = (d.y * size.height + t * v).wrap(size.height + len) - len
+        val x = (d.x * size.width - y * slant).wrap(size.width + 40f) - 20f
         drawLine(
-            Color.White.copy(alpha = 0.18f + 0.22f * d.p),
-            start = Offset(x, y), end = Offset(x - len * 0.12f, y + len),
-            strokeWidth = stroke, cap = StrokeCap.Round,
+            Color.White.copy(alpha = if (near) 0.32f + 0.18f * d.p else 0.14f + 0.12f * d.p),
+            start = Offset(x, y), end = Offset(x - len * slant, y + len),
+            strokeWidth = (if (near) 1.8f else 1.0f).dp.toPx(), cap = StrokeCap.Round,
         )
     }
 }
 
-private fun DrawScope.drawSnow(t: Float, flakes: List<Particle>) {
-    flakes.forEach { f ->
-        val r = 1.2f.dp.toPx() + f.s * 2.8f.dp.toPx()
-        val y = (f.y * size.height + t * size.height * (0.04f + 0.05f * f.s)).wrap(size.height + r * 2) - r
-        val x = f.x * size.width + kotlin.math.sin(t * 0.7f + f.p * 6.28f) * 14.dp.toPx()
-        drawCircle(Color.White.copy(alpha = 0.55f + 0.35f * f.p), radius = r, center = Offset(x, y))
+// ---- Snow: three depths (far: tiny, faint, slow; near: big, soft, fast), each flake swaying
+// on its own rhythm while a slow gust pushes the whole layer sideways ----
+
+private fun DrawScope.drawSnow(t: Float, far: List<Particle>, mid: List<Particle>, near: List<Particle>, soft: Boolean) {
+    val gust = kotlin.math.sin(t * 0.21f) * 0.6f + kotlin.math.sin(t * 0.53f) * 0.25f
+    fun layer(flakes: List<Particle>, rMin: Float, rMax: Float, fall: Float, drift: Float, sway: Float, alpha: Float, blur: Boolean) {
+        val wind = size.width * drift
+        flakes.forEach { f ->
+            val r = (rMin + (rMax - rMin) * f.s).dp.toPx()
+            val v = size.height * fall * (0.8f + 0.4f * f.p)
+            val y = (f.y * size.height + t * v).wrap(size.height + r * 4) - r * 2
+            val swing = kotlin.math.sin(t * (0.5f + 0.9f * f.p) + f.x * 40f) * sway.dp.toPx()
+            val x = (f.x * size.width + t * wind * 0.25f + gust * wind + swing).wrap(size.width + r * 4) - r * 2
+            val a = alpha * (0.75f + 0.25f * f.s)
+            if (blur) {
+                // Out-of-focus near flakes: soft disc fading to nothing.
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to Color.White.copy(alpha = a),
+                        0.45f to Color.White.copy(alpha = a * 0.6f),
+                        1f to Color.White.copy(alpha = 0f),
+                        center = Offset(x, y), radius = r * 1.6f,
+                    ),
+                    radius = r * 1.6f, center = Offset(x, y),
+                )
+            } else {
+                drawCircle(Color.White.copy(alpha = a), radius = r, center = Offset(x, y))
+            }
+        }
     }
+    layer(far, 0.7f, 1.4f, fall = 0.07f, drift = 0.02f, sway = 5f, alpha = 0.5f, blur = false)
+    layer(mid, 1.5f, 2.6f, fall = 0.12f, drift = 0.035f, sway = 11f, alpha = 0.8f, blur = false)
+    layer(near, 3.5f, 6.0f, fall = 0.20f, drift = 0.05f, sway = 20f, alpha = 0.85f, blur = soft)
 }
 
 /** A double flash every ~8 s. */

@@ -61,6 +61,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -531,12 +532,20 @@ fun HomeContent(
     )
 
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { UiSounds.onKey(it); false }) {
-        HeroBackdrop(
-            tile = hero,
-            backdrop = heroBackdrop,
-            accentOverride = if (hero == Tile.WeatherTile) weatherGradient(weather).first() else null,
-            weather = weather,
-        )
+        SideEffect { WallpaperWeather.current = weather }
+        if (wallpaperActive) {
+            // 控制中心 → 背景: a chosen picture / preset instead of the per-app artwork. The big
+            // clock only on 首页; on 应用 / 媒体 the picture is dimmed behind the page.
+            WallpaperLayer(clock = tab == HomeTab.Home, weather = weather)
+            if (tab != HomeTab.Home) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+        } else {
+            HeroBackdrop(
+                tile = hero,
+                backdrop = heroBackdrop,
+                accentOverride = if (hero == Tile.WeatherTile) weatherGradient(weather).first() else null,
+                weather = weather,
+            )
+        }
         // As the grid scrolls up, the picture fades to the page background, so lower rows sit on
         // one calm surface instead of a busy image (read in the draw phase: no recomposition).
         Box(
@@ -626,7 +635,9 @@ fun HomeContent(
                 }
 
                 Spacer(Modifier.height(NavBarHeight + 190.dp)) // hero image shows through up here
-                HeroText(
+                // With a wallpaper clock the screen reads like a lock screen: no focused-app title
+                // under it (same height kept, so the rows don't move).
+                if (wallpaperClock) Spacer(Modifier.height(68.dp)) else HeroText(
                     title = if (hero == Tile.SystemFolder) {
                         "系统应用"
                     } else if (hero == Tile.WeatherTile && weather != null) {

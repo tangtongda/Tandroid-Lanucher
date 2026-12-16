@@ -28,8 +28,8 @@ android {
         applicationId = "com.tangtongda.tlauncher"
         minSdk = 26          // Android 8.0+; newer APIs are used behind SDK_INT checks (Sony A80J: Android 10)
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.8.0"
+        versionCode = 13
+        versionName = "0.9.0"
 
         // Shown under 设置 → 关于.
         buildConfigField("String", "BUILD_DATE", "\"${LocalDate.now()}\"")
@@ -41,6 +41,17 @@ android {
         buildConfigField("String", "WEATHER_CITY", "\"${localProp("weather.city")}\"")
         buildConfigField("String", "WEATHER_LAT", "\"${localProp("weather.lat")}\"")
         buildConfigField("String", "WEATHER_LON", "\"${localProp("weather.lon")}\"")
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            // minSdk 26 normally means v2-only signing. Some TV vendors' installers and phone-side
+            // "install to TV" tools still look for the old JAR (v1) signature and call a v2-only
+            // APK "damaged" (seen on a TCL Android 8 TV), so sign with every scheme.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
     }
 
     buildTypes {

@@ -15,7 +15,7 @@ Tandroid Launcher 是个人、非商业项目。以下资源归各自所有者�
 - 系统快捷方式与天气定位的图标（应用管理、网络、原桌面、定位）来自 [Icons8](https://icons8.com)（免费许可，需署名）。
   文件：`app/src/main/res/drawable/ic8_*.png`。
 
-- 「系统应用」文件夹使用的电视品牌标志（Sony、Hisense、TCL、Xiaomi、Samsung、LG、Philips、Sharp、Skyworth、Google）
+- 「系统应用」文件夹使用的电视品牌标志（Sony、Hisense、TCL、FFALCON 雷鸟、Xiaomi、Samsung、LG、Philips、Sharp、Skyworth、Google）
   为各公司的注册商标，仅用于在对应品牌的电视上标识其预装应用，不代表与这些公司有任何关联。
   文件：`app/src/main/res/drawable/banner_brand_*.png`。
 
@@ -26,7 +26,7 @@ Tandroid Launcher 是个人、非商业项目。以下资源归各自所有者�
 - 界面音效（`app/src/main/res/raw/ui_*.wav`）为本项目原创合成，未使用任何采样素材，
   由 `tools/make_sounds.py` 生成，可自由修改。
 
-- 「U 盘安装」图标（`ic_sys_usb.xml`）及控制中心图标（`ic_cc_*.xml`）：[Material Icons](https://fonts.google.com/icons)，Apache License 2.0。控制中心按钮图标（`ic_nav_control.xml`）为本项目原创。
+- 「U 盘安装」图标（`ic_sys_usb.xml`）及控制中心图标（`ic_cc_*.xml`）、媒体图标（`ic_sys_media.xml`）：[Material Icons](https://fonts.google.com/icons)，Apache License 2.0。控制中心按钮图标（`ic_nav_control.xml`）为本项目原创。
 
 ## 数据与内容
 
@@ -39,3 +39,14 @@ Tandroid Launcher 是个人、非商业项目。以下资源归各自所有者�
 
 - BBLL（第三方哔哩哔哩 TV 客户端，[xiaye13579/BBLL](https://github.com/xiaye13579/BBLL)）：安装包不随仓库分发（`*.apk` 已忽略）。
 - Kodi：从 [Kodi 官方镜像](https://kodi.tv/download) 下载安装。
+
+## 预设背景
+
+`res/drawable-nodpi/bg_preset*.webp`：来自 [Unsplash](https://unsplash.com)，[Unsplash License](https://unsplash.com/license)（可免费商用，无需署名）。已裁切为 16:9，并为景深效果抠出前景层。
+
+- 法罗：https://images.unsplash.com/photo-1506457469115-39b5cced7b7a
+- 羊群：https://images.unsplash.com/photo-1610962427218-1d6878a96662
+- 雪峰：https://unsplash.com/photos/9wg5jCEPBsw
+- 星夜：https://unsplash.com/photos/v7daTKlZzaw
+- 沙丘：https://unsplash.com/photos/PWf-Dr2qpOo
+- 海岸：https://unsplash.com/photos/jwZLcNmoBik

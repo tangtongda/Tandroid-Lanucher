@@ -35,39 +35,62 @@ fun isFolderCandidate(app: AppInfo, settingsPackage: String?): Boolean =
 data class TvBrand(val name: String, val logoKey: String?)
 
 /**
- * The TV's brand, from Build.MANUFACTURER. Debug builds can fake it with `debug.tvBrand=sony`
+ * The TV's brand. Build.MANUFACTURER first (a Nexus 5X says LGE, a Bravia says Sony), then the
+ * other build fields: some ROMs leave MANUFACTURER as "unknown" (seen on a 雷鸟 / FFALCON TV, which
+ * then showed an "Unknown" folder). If none of them names a brand, the maker's own system apps
+ * give it away (com.tcl.*, com.hisense.*, …). Debug builds can fake it with `debug.tvBrand=sony`
  * (etc.) in local.properties, to check every logo on the emulator.
  */
-fun tvBrand(): TvBrand {
+fun tvBrand(context: android.content.Context? = null): TvBrand {
     val fake = if (BuildConfig.DEBUG) BuildConfig.DEBUG_TV_BRAND.trim() else ""
-    // The maker of the hardware (a Nexus 5X says LGE, a Bravia says Sony); BRAND as fallback.
-    val raw = fake.ifBlank { Build.MANUFACTURER.ifBlank { Build.BRAND }.trim() }
-    val name = brandName(raw)
+    val fields = if (fake.isNotBlank()) listOf(fake) else listOf(
+        Build.MANUFACTURER, Build.BRAND, Build.PRODUCT, Build.MODEL, Build.DEVICE, Build.FINGERPRINT,
+    ).map { it.orEmpty().trim() }.filter { it.isNotBlank() && !it.equals("unknown", true) }
+    val name = fields.firstNotNullOfOrNull { knownBrand(it) }
+        ?: context?.let { brandFromPackages(it) }
+        ?: fields.firstOrNull()?.takeIf { it.length <= 12 && !it.contains('/') }?.replaceFirstChar { it.uppercase() }
+        ?: "TV"
     return TvBrand(name, logoKeys[name])
+}
+
+/** Brand from the maker's pre-installed packages, when the build fields don't say. */
+private fun brandFromPackages(context: android.content.Context): String? {
+    val prefixes = listOf(
+        "com.ffalcon." to "FFALCON", "com.tcl." to "TCL", "com.hisense." to "Hisense", "com.jamdeo." to "Hisense",
+        "com.sony.dtv." to "SONY", "com.xiaomi." to "Xiaomi", "com.mitv." to "Xiaomi", "com.skyworth." to "Skyworth",
+        "com.coocaa." to "Skyworth", "com.changhong." to "CHANGHONG", "com.konka." to "KONKA", "com.tpv." to "PHILIPS",
+        "com.sharp." to "SHARP", "com.lge." to "LG", "com.samsung." to "SAMSUNG",
+    )
+    val installed = runCatching {
+        @Suppress("DEPRECATION")
+        context.packageManager.getInstalledApplications(0)
+            .filter { (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 }
+            .map { it.packageName }
+    }.getOrDefault(emptyList())
+    return prefixes.firstOrNull { (prefix, _) -> installed.any { it.startsWith(prefix) } }?.second
 }
 
 /** res/drawable/banner_brand_<key>.png */
 private val logoKeys = mapOf(
     "SONY" to "sony", "Hisense" to "hisense", "TCL" to "tcl", "Xiaomi" to "xiaomi",
     "PHILIPS" to "philips", "SHARP" to "sharp", "Skyworth" to "skyworth", "Google TV" to "google",
-    "SAMSUNG" to "samsung", "LG" to "lg",
+    "SAMSUNG" to "samsung", "LG" to "lg", "FFALCON" to "ffalcon",
 )
 
-private fun brandName(raw: String): String {
-    return when {
-        raw.contains("sony", true) -> "SONY"
-        raw.contains("hisense", true) -> "Hisense"
-        raw.contains("tcl", true) -> "TCL"
-        raw.contains("xiaomi", true) || raw.contains("mitv", true) -> "Xiaomi"
-        raw.contains("philips", true) || raw.contains("tpv", true) -> "PHILIPS"
-        raw.contains("sharp", true) -> "SHARP"
-        raw.contains("skyworth", true) -> "Skyworth"
-        raw.contains("changhong", true) -> "CHANGHONG"
-        raw.contains("konka", true) -> "KONKA"
-        raw.contains("google", true) -> "Google TV"
-        raw.contains("samsung", true) -> "SAMSUNG"
-        raw.equals("lg", true) || raw.contains("lge", true) || raw.contains("lg electronics", true) -> "LG"
-        raw.isBlank() -> "TV"
-        else -> raw.replaceFirstChar { it.uppercase() }
-    }
+/** A known TV brand named in [raw], or null. */
+private fun knownBrand(raw: String): String? = when {
+    raw.contains("ffalcon", true) || raw.contains("thunderbird", true) || raw.contains("雷鸟") -> "FFALCON"
+    raw.contains("sony", true) -> "SONY"
+    raw.contains("hisense", true) -> "Hisense"
+    raw.contains("tcl", true) -> "TCL"
+    raw.contains("xiaomi", true) || raw.contains("mitv", true) -> "Xiaomi"
+    raw.contains("philips", true) || raw.contains("tpv", true) -> "PHILIPS"
+    raw.contains("sharp", true) -> "SHARP"
+    raw.contains("skyworth", true) || raw.contains("coocaa", true) -> "Skyworth"
+    raw.contains("changhong", true) -> "CHANGHONG"
+    raw.contains("konka", true) -> "KONKA"
+    raw.contains("google", true) -> "Google TV"
+    raw.contains("samsung", true) -> "SAMSUNG"
+    raw.equals("lg", true) || raw.contains("lge", true) || raw.contains("lg electronics", true) -> "LG"
+    else -> null
 }

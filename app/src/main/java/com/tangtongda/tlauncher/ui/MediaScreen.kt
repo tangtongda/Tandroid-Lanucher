@@ -231,7 +231,7 @@ private fun MediaCard(item: MediaItem, modifier: Modifier = Modifier, onClick: (
 
 /** Video frame / album art / image thumbnail from MediaStore, loaded off the main thread. */
 @Composable
-private fun rememberThumbnail(item: MediaItem): ImageBitmap? {
+internal fun rememberThumbnail(item: MediaItem): ImageBitmap? {
     val context = LocalContext.current
     val thumb by produceState<ImageBitmap?>(initialValue = null, item.uri) {
         value = withContext(Dispatchers.IO) {

@@ -181,7 +181,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _folderOut = MutableStateFlow(folderPrefs.getStringSet("out", emptySet()).orEmpty().toSet())
 
     /** "SONY", "Hisense", "TCL"… and its logo, shown on the folder tile. */
-    val brand: TvBrand = tvBrand()
+    val brand: TvBrand = tvBrand(app)
 
     /** Pre-installed extras (plus anything the user moved in), minus what the user moved out. */
     val folderApps: StateFlow<List<AppInfo>> = combine(apps, _folderIn, _folderOut) { list, moveIn, moveOut ->

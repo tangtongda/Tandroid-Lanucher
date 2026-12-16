@@ -107,13 +107,22 @@ fun ControlCenterDialog(
     val settingsNav = remember { SettingsNav() }
     var settingsOpen by remember { mutableStateOf(false) }
     var settingsWasOpen by remember { mutableStateOf(false) }
+    // 背景 opens in the same place.
+    val wallpaperNav = remember { WallpaperNav() }
+    var wallpaperOpen by remember { mutableStateOf(false) }
+    var wallpaperWasOpen by remember { mutableStateOf(false) }
+    val wallpaperFocus = remember { FocusRequester() }
     val tlFocus = remember { FocusRequester() }
     val hintOn: (String) -> Modifier = { text -> Modifier.onFocusChanged { if (it.isFocused) hint = text } }
 
     Dialog(
         onDismissRequest = {
             // Back: settings sub-page → settings list → close settings → close the control centre.
-            if (settingsOpen) { if (!settingsNav.back()) settingsOpen = false } else onDismiss()
+            when {
+                wallpaperOpen -> if (!wallpaperNav.back()) wallpaperOpen = false
+                settingsOpen -> if (!settingsNav.back()) settingsOpen = false
+                else -> onDismiss()
+            }
         },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -121,13 +130,26 @@ fun ControlCenterDialog(
         // fully once settings are open; older TVs get the dim alone.
         FrostedWindow()
         LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        LaunchedEffect(wallpaperOpen) {
+            if (wallpaperOpen) wallpaperWasOpen = true
+            else if (wallpaperWasOpen && !settingsOpen) runCatching { wallpaperFocus.requestFocus() } // back to the 背景 button
+        }
         LaunchedEffect(settingsOpen) {
             if (settingsOpen) settingsWasOpen = true
             else if (settingsWasOpen) runCatching { tlFocus.requestFocus() } // back to the TL tile
         }
         Box(Modifier.fillMaxSize()) {
             // The blurred home screen; a little darker once settings are open.
-            FrostBackground(dim = if (settingsOpen) 0.45f else 0.25f)
+            FrostBackground(dim = if (settingsOpen || wallpaperOpen) 0.45f else 0.25f)
+            if (wallpaperOpen) {
+                Box(
+                    Modifier.fillMaxSize().padding(end = Col * 2 + Gap + 40.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Choosing a background closes the control centre: the home screen is the preview.
+                    WallpaperPanel(wallpaperNav, onApplied = onDismiss)
+                }
+            }
             if (settingsOpen) {
                 // Centred in the free space to the left of the control centre.
                 Box(
@@ -176,12 +198,13 @@ fun ControlCenterDialog(
                     RoundButton(R.drawable.ic_cc_display, "画面", active = false, modifier = hintOn("画面：显示与画质设置")) {
                         go { onSystem(Settings.ACTION_DISPLAY_SETTINGS) }()
                     }
+                    // 背景 (the HDMI prompt switch lives in Tandroid 设置).
                     RoundButton(
-                        R.drawable.ic_cc_bell, "HDMI 接入提示", active = hdmiPrompt,
-                        modifier = hintOn("HDMI 接入提示：设备接入时询问是否切换 · 按 OK 开 / 关"),
+                        R.drawable.ic_cc_wallpaper, "背景", active = wallpaperActive,
+                        modifier = Modifier.focusRequester(wallpaperFocus).then(hintOn("背景：APP 背景 / 自选图片 / 预设风景")),
                     ) {
-                        hdmiPrompt = !hdmiPrompt
-                        hdmiPrefs.enabled = hdmiPrompt
+                        settingsOpen = false
+                        wallpaperOpen = true
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
@@ -195,7 +218,10 @@ fun ControlCenterDialog(
                     Capsule(
                         icon = null, badge = "TL", title = "Tandroid 设置", subtitle = "主页键、更新、性能",
                         active = false, modifier = Modifier.focusRequester(tlFocus).then(hintOn("")),
-                        onClick = { settingsOpen = true },
+                        onClick = {
+                            wallpaperOpen = false
+                            settingsOpen = true
+                        },
                     )
                 }
                 Text(
