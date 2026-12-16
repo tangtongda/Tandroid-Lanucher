@@ -2,6 +2,7 @@ package com.tangtongda.tlauncher.ui
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,7 +33,14 @@ object PerfMode {
     fun init(context: Context) {
         val am = context.getSystemService(ActivityManager::class.java)
         val mem = ActivityManager.MemoryInfo().also { info -> runCatching { am?.getMemoryInfo(info) } }
-        lowEndDevice = am?.isLowRamDevice == true || (mem.totalMem in 1 until LOW_RAM_BYTES)
+        // TVs reserve a big slice of RAM for video decoding, so totalMem under-reports: a Sony A80J
+        // (Android 10) shows ~2.07 GB. Only old systems (Android 8/9) with that little memory are
+        // treated as low-end; on Android 10+ just truly tiny devices are.
+        val total = mem.totalMem
+        val old = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+        lowEndDevice = am?.isLowRamDevice == true ||
+            (total in 1 until TINY_RAM_BYTES) ||
+            (old && total in 1 until LOW_RAM_BYTES)
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
         setting = Setting.entries.firstOrNull { it.name == saved } ?: Setting.Auto
         apply()
@@ -55,4 +63,5 @@ object PerfMode {
     private const val PREFS = "perf"
     private const val KEY = "mode"
     private const val LOW_RAM_BYTES = 2_200_000_000L // "2 GB" boxes report a bit under 2 GiB
+    private const val TINY_RAM_BYTES = 1_500_000_000L // 1–1.5 GB devices, any Android version
 }
