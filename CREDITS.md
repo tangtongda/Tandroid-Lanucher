@@ -35,6 +35,12 @@ Tandroid Launcher 是个人、非商业项目。以下资源归各自所有者�
 - 音乐背景：Apple Music 公开排行榜（[Apple Marketing Tools RSS](https://rss.applemarketingtools.com)）。
 - B 站热门 / 影视榜：[哔哩哔哩](https://www.bilibili.com) 公开接口。
 
+## 开放市场
+
+- 官方电视版应用的下载地址与图标来自 [当贝市场官网](https://www.dangbei.com/app/)；夸克网盘电视版来自 [夸克网盘官网](https://pan.quark.cn)。安装包均从上述官方渠道实时下载，不随本项目分发。
+- 开源应用来自作者的 GitHub Releases 或 [F-Droid](https://f-droid.org)（及清华、中科大镜像）。Jellyfin、Moonlight、Nova、SmartTube、Kodi 的图标取自各自开源仓库，版权归原项目所有，仅用于识别应用。
+- 应用名称与图标是其各自所有者的商标，仅用于识别。
+
 ## 内置 / 推荐应用
 
 - BBLL（第三方哔哩哔哩 TV 客户端，[xiaye13579/BBLL](https://github.com/xiaye13579/BBLL)）：安装包不随仓库分发（`*.apk` 已忽略）。

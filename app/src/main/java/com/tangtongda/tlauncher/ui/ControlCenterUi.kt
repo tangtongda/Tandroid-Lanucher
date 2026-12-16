@@ -206,7 +206,7 @@ fun ControlCenterDialog(
                     // 背景: more used than 声音, so it sits on the bottom row next to 系统设置.
                     RoundButton(
                         R.drawable.ic_cc_wallpaper, "背景", active = wallpaperActive,
-                        modifier = Modifier.focusRequester(wallpaperFocus).then(hintOn("背景：APP 背景 / 自选图片 / 预设风景")),
+                        modifier = Modifier.focusRequester(wallpaperFocus).then(hintOn("背景")),
                     ) {
                         settingsOpen = false
                         wallpaperOpen = true

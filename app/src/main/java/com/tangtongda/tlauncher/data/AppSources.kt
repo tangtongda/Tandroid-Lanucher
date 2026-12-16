@@ -69,11 +69,13 @@ class ChinaVideoSource(private val cache: JsonCache) : BackdropSource {
 
     override suspend fun load(app: AppInfo): List<Backdrop>? {
         if (!looksLikeVideoApp(app)) return null
-        val movies = chart(2, "B站电影榜")
-        val series = chart(5, "B站电视剧榜")
-        val list = interleave(series, movies)
-        if (list.isNotEmpty()) return list.shuffled(java.util.Random(app.packageName.hashCode().toLong()))
-        return popular()
+        return charts()?.shuffled(java.util.Random(app.packageName.hashCode().toLong()))
+    }
+
+    /** Film + TV-series charts (else B站热门), for any caller (also the general fallback). */
+    fun charts(): List<Backdrop>? {
+        val list = interleave(chart(5, "B站电视剧榜"), chart(2, "B站电影榜"))
+        return list.ifEmpty { null } ?: popular()
     }
 
     private fun chart(seasonType: Int, caption: String): List<Backdrop> {
@@ -183,6 +185,11 @@ class MusicChartSource(private val cache: JsonCache) : BackdropSource {
 
     override suspend fun load(app: AppInfo): List<Backdrop>? {
         if (!app.isAudio && app.packageName !in musicApps) return null
+        return chart()
+    }
+
+    /** The chart itself, for any caller (also the general fallback). */
+    fun chart(): List<Backdrop>? {
         val region = BuildConfig.TMDB_REGION.lowercase()
         val json = cache.get("music:$region", ttlMs = 2 * 60 * 60 * 1000L) {
             httpGet("https://rss.applemarketingtools.com/api/v2/$region/music/most-played/25/albums.json")
