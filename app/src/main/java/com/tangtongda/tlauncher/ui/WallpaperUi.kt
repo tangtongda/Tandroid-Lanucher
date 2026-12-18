@@ -59,6 +59,8 @@ import com.tangtongda.tlauncher.data.MediaItem
 import com.tangtongda.tlauncher.data.MediaKind
 import com.tangtongda.tlauncher.data.MediaRepository
 import com.tangtongda.tlauncher.data.Wallpaper
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -107,7 +109,7 @@ fun WallpaperLayer(modifier: Modifier = Modifier, clock: Boolean = true, weather
             }
             Box(modifier.fillMaxSize().background(Color.Black)) {
                 picture?.let { FullImage(it) }
-                if (clock && Wallpaper.showClock) BigClock(0.5f, 0.3f, Color.White, shadow = true)
+                if (clock && Wallpaper.showClock) BigClock(0.5f, 0.3f, Color.White, shadow = true, dateExtra = weather.brief())
             }
         }
         Wallpaper.Mode.Weather -> {
@@ -128,16 +130,35 @@ fun WallpaperLayer(modifier: Modifier = Modifier, clock: Boolean = true, weather
             }
         }
         Wallpaper.Mode.Preset -> {
-            val p = Wallpaper.preset
-            val bg = rememberResBitmap(p.bg, half)
-            val fg = rememberResBitmap(p.fg, half)
-            Box(modifier.fillMaxSize().background(Color.Black)) {
-                bg?.let { FullImage(it) }
-                if (clock && Wallpaper.showClock) BigClock(p.clockX, p.clockY, p.clockColor, p.clockShadow)
-                fg?.let { FullImage(it) }
+            // 自动轮换: the hour's preset, cross-faded in.
+            Crossfade(currentPreset(), modifier, animationSpec = tween(if (half) 0 else 1200), label = "preset") { p ->
+                val bg = rememberResBitmap(p.bg, half)
+                val fg = rememberResBitmap(p.fg, half)
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    bg?.let { FullImage(it) }
+                    if (clock && Wallpaper.showClock) BigClock(p.clockX, p.clockY, p.clockColor, p.clockShadow, dateExtra = weather.brief())
+                    fg?.let { FullImage(it) }
+                }
             }
         }
     }
+}
+
+/** "小雨 7°" for the clock's date line. */
+private fun com.tangtongda.tlauncher.data.Weather?.brief(): String? = this?.let { "${it.description} ${it.temperature}°" }
+
+/** The preset to show now; with 自动轮换 on it changes on the hour. */
+@Composable
+private fun currentPreset(): Wallpaper.Preset {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    val rotate = Wallpaper.rotate
+    LaunchedEffect(rotate) {
+        while (rotate) {
+            delay(Wallpaper.ROTATE_MS - System.currentTimeMillis() % Wallpaper.ROTATE_MS + 500)
+            now = System.currentTimeMillis()
+        }
+    }
+    return Wallpaper.presetAt(if (rotate) maxOf(now, System.currentTimeMillis()) else now)
 }
 
 @Composable
@@ -169,10 +190,14 @@ private fun rememberResBitmap(res: Int, half: Boolean): ImageBitmap? {
 
 /**
  * Big lock-screen style clock with the date above it, centred on ([cx], [cy]) as fractions of
- * the screen. Its size follows the screen height, so presets line up on any TV.
+ * the screen. Its size follows the screen height, so presets line up on any TV. [dateExtra] goes
+ * on the date line ("12月18日 星期五 · 小雨 7°"), [extra] on a line of its own below the digits.
+ *
+ * The clock is the one bright, static thing on a wallpaper, and it can sit there for hours: it
+ * moves by a couple of dp every minute (within ±8 dp), so it doesn't burn into an OLED panel.
  */
 @Composable
-private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra: String? = null) {
+private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra: String? = null, dateExtra: String? = null) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -190,12 +215,12 @@ private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra:
             content = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        now.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)),
+                        now.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)) + (dateExtra?.let { " · $it" } ?: ""),
                         style = TextStyle(color = color.copy(alpha = 0.9f), fontSize = dateSize, fontWeight = FontWeight.SemiBold, shadow = shadowStyle),
                     )
                     Text(
                         now.format(DateTimeFormatter.ofPattern("HH:mm")),
-                        style = TextStyle(color = color.copy(alpha = 0.92f), fontSize = digits, fontWeight = FontWeight.Bold, shadow = shadowStyle, lineHeight = digits),
+                        style = clockDigits(Wallpaper.clockStyle, color.copy(alpha = 0.92f), digits, shadowStyle),
                     )
                     if (extra != null) {
                         Text(
@@ -207,15 +232,45 @@ private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra:
             },
         ) { measurables, constraints ->
             val placeable = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+            val driftX = ((now.minute % 8 - 4) * 2).dp.roundToPx()
+            val driftY = ((now.minute / 8 % 4 - 2) * 2).dp.roundToPx()
+            // Never above the top safe margin: a preset whose sky is at the very top (湖畔), or a
+            // script with taller digits, would otherwise push the date line off the screen.
+            val top = maxOf((constraints.maxHeight * cy - placeable.height / 2f).toInt(), 20.dp.roundToPx())
             layout(constraints.maxWidth, constraints.maxHeight) {
                 placeable.place(
-                    (constraints.maxWidth * cx - placeable.width / 2f).toInt(),
-                    (constraints.maxHeight * cy - placeable.height / 2f).toInt(),
+                    (constraints.maxWidth * cx - placeable.width / 2f).toInt() + driftX,
+                    top + driftY,
                 )
             }
         }
     }
 }
+
+/** The digits' text style for a [Wallpaper.ClockStyle]; also used, small, for the sample in the panel. */
+private fun clockDigits(style: Wallpaper.ClockStyle, color: Color, size: androidx.compose.ui.unit.TextUnit, shadow: Shadow?): TextStyle {
+    val base = TextStyle(color = color, fontSize = size, lineHeight = size, shadow = shadow, fontWeight = FontWeight.Bold)
+    return when (style) {
+        Wallpaper.ClockStyle.Bold -> base
+        Wallpaper.ClockStyle.Thin -> base.copy(fontWeight = FontWeight.Thin)
+        Wallpaper.ClockStyle.Black -> base.copy(fontWeight = FontWeight.Black)
+        // Outlined digits: each stroke of a digit becomes two lines.
+        Wallpaper.ClockStyle.Outline -> base.copy(
+            drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = size.value * 0.045f, join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
+        Wallpaper.ClockStyle.Serif -> base.copy(fontFamily = systemFamily("serif"))
+        Wallpaper.ClockStyle.Condensed -> base.copy(fontFamily = systemFamily("sans-serif-condensed"))
+        Wallpaper.ClockStyle.Mono -> base.copy(fontFamily = systemFamily("monospace"))
+        Wallpaper.ClockStyle.Casual -> base.copy(fontFamily = systemFamily("casual"))
+    }
+}
+
+/** A system font family by name, bold (see [Wallpaper.ClockStyle.family]). */
+private fun systemFamily(name: String) = androidx.compose.ui.text.font.FontFamily(
+    android.graphics.Typeface.create(name, android.graphics.Typeface.BOLD),
+)
 
 // ---------------------------------------------------------------------------------------------
 // 控制中心 → 背景 panel
@@ -233,8 +288,9 @@ internal class WallpaperNav {
 }
 
 /**
- * The 背景 settings, laid out on the frosted background like Tandroid 设置: three modes, the
- * clock switch, preset thumbnails, and a picture picker for 自选图片.
+ * The 背景 settings, laid out like Tandroid 设置: the modes, the clock and rotation switches,
+ * preset thumbnails, and a picture picker for 自选图片. The control centre shows the wallpaper
+ * itself behind this panel, so each choice is seen at once and the panel stays open.
  */
 @Composable
 internal fun WallpaperPanel(nav: WallpaperNav, modifier: Modifier = Modifier, onApplied: () -> Unit = {}) {
@@ -263,16 +319,16 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         OptionRow(
-            "APP 背景", "跟随选中的应用变化（默认）", selected = mode == Wallpaper.Mode.App,
+            "APP 背景", "跟随选中的应用", selected = mode == Wallpaper.Mode.App,
             modifier = Modifier.focusRequester(first),
         ) {
             Wallpaper.setMode(context, Wallpaper.Mode.App)
-            onApplied() // close the overlay so the home screen shows the result
+            onApplied()
         }
         val w = WallpaperWeather.current
         OptionRow(
             "天气",
-            w?.let { "今天的天气画面，不随应用变化 · 现在 ${it.description} ${it.temperature}°" } ?: "今天的天气画面，不随应用变化",
+            w?.let { "${it.description} ${it.temperature}°" } ?: "实时天气",
             selected = mode == Wallpaper.Mode.Weather,
         ) {
             Wallpaper.setMode(context, Wallpaper.Mode.Weather)
@@ -301,16 +357,36 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
         // The row only opens the thumbnails; picking one applies it.
         var showPresets by remember { mutableStateOf(mode == Wallpaper.Mode.Preset) }
         OptionRow(
-            "预设风景",
-            if (showPresets) "选择下面的一张风景" else "带时间景深效果",
+            "预设壁纸",
+            "景深时钟",
             selected = mode == Wallpaper.Mode.Preset,
         ) { showPresets = !showPresets }
+        if (mode != Wallpaper.Mode.App) {
+            OptionRow("显示时间", "", selected = null, toggle = Wallpaper.showClock) {
+                Wallpaper.setShowClock(context, !Wallpaper.showClock)
+            }
+            if (Wallpaper.showClock) {
+                // OK steps to the next one; the row's own sample is the preview.
+                val styles = remember { Wallpaper.ClockStyle.entries.filter { it.supported } }
+                OptionRow(
+                    "时间样式", Wallpaper.clockStyle.label, selected = null,
+                    trailing = { Text("12:34", style = clockDigits(Wallpaper.clockStyle, Color.White, 26.sp, null)) },
+                ) {
+                    Wallpaper.setClockStyle(context, styles[(styles.indexOf(Wallpaper.clockStyle) + 1) % styles.size])
+                }
+            }
+        }
         if (showPresets) {
+            OptionRow("自动轮换", "每小时换一张", selected = null, toggle = Wallpaper.rotate) {
+                Wallpaper.setRotate(context, !Wallpaper.rotate)
+                onApplied()
+            }
+            val current = if (mode == Wallpaper.Mode.Preset) currentPreset().id else null
             // Two per row; the chosen one is outlined.
             Wallpaper.presets.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { p ->
-                        PresetCard(p, selected = p.id == Wallpaper.presetId, modifier = Modifier.weight(1f)) {
+                        PresetCard(p, selected = p.id == current, modifier = Modifier.weight(1f)) {
                             Wallpaper.setPreset(context, p.id)
                             onApplied()
                         }
@@ -318,12 +394,6 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
                     if (row.size == 1) Spacer(Modifier.weight(1f)) // odd count: keep the last card half width
                 }
             }
-        }
-        if (mode != Wallpaper.Mode.App) {
-            OptionRow(
-                "显示时间", if (Wallpaper.showClock) "已开启" else "已关闭",
-                selected = null, toggle = Wallpaper.showClock,
-            ) { Wallpaper.setShowClock(context, !Wallpaper.showClock) }
         }
     }
 }
@@ -344,7 +414,6 @@ private fun PicturePicker(onDone: (applied: Boolean) -> Unit) {
     }
     val first = remember { FocusRequester() }
     Text("选择图片", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
-    Text("U 盘里的图片排在前面 · 按返回键回到背景设置", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(start = 10.dp))
     Spacer(Modifier.height(12.dp))
     val list = images
     when {
@@ -395,34 +464,18 @@ private fun OptionRow(
     selected: Boolean?,
     modifier: Modifier = Modifier,
     toggle: Boolean? = null,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     GlassCard(RoundedCornerShape(16.dp), modifier.fillMaxWidth(), onClick) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.65f))
+                if (subtitle.isNotEmpty()) Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.65f))
             }
-            if (selected == true) {
-                // Like Apple TV's lists: only the chosen row is marked, with a blue check.
-                androidx.compose.foundation.Canvas(Modifier.padding(start = 12.dp).width(24.dp).height(24.dp)) {
-                    val w = size.minDimension
-                    drawCircle(Color(0xFF0A84FF), radius = w / 2)
-                    val path = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(w * 0.28f, w * 0.52f)
-                        lineTo(w * 0.44f, w * 0.67f)
-                        lineTo(w * 0.73f, w * 0.36f)
-                    }
-                    drawPath(
-                        path, Color.White,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = w * 0.12f,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                            join = androidx.compose.ui.graphics.StrokeJoin.Round,
-                        ),
-                    )
-                }
-            }
+            // Like Apple TV's lists: only the chosen row is marked, with a blue check.
+            if (selected == true) CheckDisc(Modifier.padding(start = 12.dp))
+            trailing?.invoke()
             val on = toggle
             if (on != null) {
                 Box(
@@ -453,7 +506,30 @@ private fun PresetCard(p: Wallpaper.Preset, selected: Boolean, modifier: Modifie
                 style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 6f)),
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
             )
+            if (selected) CheckDisc(Modifier.align(Alignment.TopEnd).padding(8.dp))
         }
+    }
+}
+
+/** The "chosen" mark used across the app: blue disc, white check. */
+@Composable
+private fun CheckDisc(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier.width(24.dp).height(24.dp)) {
+        val w = size.minDimension
+        drawCircle(Color(0xFF0A84FF), radius = w / 2)
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.28f, w * 0.52f)
+            lineTo(w * 0.44f, w * 0.67f)
+            lineTo(w * 0.73f, w * 0.36f)
+        }
+        drawPath(
+            path, Color.White,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = w * 0.12f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
     }
 }
 

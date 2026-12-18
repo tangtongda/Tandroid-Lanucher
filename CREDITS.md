@@ -57,3 +57,8 @@ Tandroid Launcher 是个人、非商业项目。以下资源归各自所有者�
 - 星夜：https://unsplash.com/photos/v7daTKlZzaw
 - 沙丘：https://unsplash.com/photos/PWf-Dr2qpOo
 - 海岸：https://unsplash.com/photos/jwZLcNmoBik
+- 东京：https://images.unsplash.com/photo-1604928141064-207cea6f571f
+- 镰仓：https://images.unsplash.com/photo-1703159506204-90a456211c20
+- 湖畔：https://images.unsplash.com/photo-1501785888041-af3ef285b470
+- 涩谷：https://images.unsplash.com/photo-1542051841857-5f90071e7989
+- 东京塔、冰谷、五渔村、霓虹：Unsplash（原图链接未记录）

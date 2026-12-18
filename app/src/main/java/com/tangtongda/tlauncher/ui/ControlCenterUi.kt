@@ -139,15 +139,29 @@ fun ControlCenterDialog(
             else if (settingsWasOpen) runCatching { tlFocus.requestFocus() } // back to the TL tile
         }
         Box(Modifier.fillMaxSize()) {
-            // The blurred home screen; a little darker once settings are open.
-            FrostBackground(dim = if (settingsOpen || wallpaperOpen) 0.45f else 0.25f)
+            // The blurred home screen; a little darker once settings are open. With 背景 open,
+            // the wallpaper itself (dimmed for the panel's text): each choice shows at once.
+            if (wallpaperOpen && wallpaperActive) {
+                // No clock (it would sit under the panel's text), darker on the panel's side.
+                WallpaperLayer(clock = false, weather = WallpaperWeather.current)
+                Box(
+                    Modifier.fillMaxSize().background(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 0.62f),
+                            0.55f to Color.Black.copy(alpha = 0.55f),
+                            1f to Color.Black.copy(alpha = 0.3f),
+                        ),
+                    ),
+                )
+            } else {
+                FrostBackground(dim = if (settingsOpen || wallpaperOpen) 0.45f else 0.25f)
+            }
             if (wallpaperOpen) {
                 Box(
                     Modifier.fillMaxSize().padding(end = Col * 2 + Gap + 40.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Choosing a background closes the control centre: the home screen is the preview.
-                    WallpaperPanel(wallpaperNav, onApplied = onDismiss)
+                    WallpaperPanel(wallpaperNav)
                 }
             }
             if (settingsOpen) {
