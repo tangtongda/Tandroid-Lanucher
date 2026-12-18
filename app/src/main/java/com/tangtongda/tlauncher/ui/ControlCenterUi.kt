@@ -182,7 +182,7 @@ fun ControlCenterDialog(
                     InputTile(
                         ports = ports,
                         onPortFocused = { input, connected ->
-                            hint = "${input.label}${if (connected) " · 已连接" else ""} · 按 OK 切换"
+                            hint = "${input.label}${if (connected) " · 已连接" else ""}"
                         },
                         onPort = { input -> go { onInput(input) }() },
                         onLiveTv = go(onLiveTv),
@@ -216,7 +216,7 @@ fun ControlCenterDialog(
                     }
                     // Tandroid 设置 last (bottom right).
                     Capsule(
-                        icon = null, badge = "TL", title = "Tandroid 设置", subtitle = "主页键、更新、性能",
+                        icon = null, badge = "TL", title = "Tandroid", subtitle = "设置",
                         active = false, modifier = Modifier.focusRequester(tlFocus).then(hintOn("")),
                         onClick = {
                             wallpaperOpen = false
@@ -351,7 +351,7 @@ private fun InputTile(
                 Text("输入源", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     when {
-                        ports.isEmpty() -> "按 OK 打开"
+                        ports.isEmpty() -> "直播"
                         anyConnected -> "${ports.count { it.second }} 个设备已连接"
                         else -> "无设备连接"
                     },

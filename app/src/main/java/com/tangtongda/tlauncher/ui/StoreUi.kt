@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import com.tangtongda.tlauncher.data.CatalogApp
 import com.tangtongda.tlauncher.data.StoreState
+import com.tangtongda.tlauncher.data.openShelf
 import com.tangtongda.tlauncher.ui.theme.TextPrimary
 import com.tangtongda.tlauncher.ui.theme.TextSecondary
 import androidx.compose.ui.geometry.Offset
@@ -73,7 +74,7 @@ private val categoryOrder = listOf("应用商店", "影视", "音乐", "工具",
 private val letterKeys = ('a'..'z').map { it.toString() } + ('0'..'9').map { it.toString() }
 
 /**
- * 应用 → 开放市场: apps we can install for the user (official TV editions, F-Droid, GitHub).
+ * 应用 → 开放市场: apps we can install for the user (official TV editions, GitHub releases).
  * Top: a search bar that's always there, and under it a row of letter keys (Apple TV style) so
  * searching needs no on-screen keyboard. Below: one horizontal row of cards per category, or the
  * search results while there's a query. Each card hides once that app is installed.
@@ -84,13 +85,9 @@ fun StoreSection(
     states: Map<String, StoreState>,
     onInstall: (CatalogApp) -> Unit,
     modifier: Modifier = Modifier,
-    searchHits: List<CatalogApp> = emptyList(),
-    searching: Boolean = false,
-    searchFailed: Boolean = false,
-    onSearch: (String) -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val setQuery = { q: String -> query = q; onSearch(q) }
+    val setQuery = { q: String -> query = q }
 
     Column(modifier.fillMaxWidth()) {
         SearchField(query, setQuery)
@@ -115,20 +112,17 @@ fun StoreSection(
                 }
             }
         } else {
-            val local = apps.filter { it.matches(query) }
-            if (local.isNotEmpty()) {
-                SectionTitle("市场")
-                CardRow(local, states, onInstall)
-            }
-            when {
-                searchHits.isNotEmpty() -> {
-                    SectionTitle("F-Droid")
-                    CardRow(searchHits, states, onInstall)
-                }
-                searching -> Unit
-                local.isEmpty() -> Hint(if (searchFailed) "没有找到 · F-Droid 暂时连不上" else "没有找到")
-            }
+            val hits = apps.filter { it.matches(query) }
+            if (hits.isEmpty()) Hint("没有找到") else CardRow(hits, states, onInstall)
         }
+    }
+}
+
+/** 应用 → Open Shelf: one card. OK installs Open Shelf (first time), then opens it. */
+@Composable
+fun OpenShelfPanel(state: StoreState, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+        StoreCard(openShelf, state, Modifier.width(150.dp), onOpen)
     }
 }
 

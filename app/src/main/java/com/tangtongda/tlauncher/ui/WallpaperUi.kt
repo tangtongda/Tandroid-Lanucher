@@ -284,9 +284,9 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
         OptionRow(
             "自选图片",
             when {
-                mode == Wallpaper.Mode.Custom -> "正在使用 · 按 OK 更换图片"
-                hasCustom -> "按 OK 使用上次选的图片"
-                else -> "按 OK 从 U 盘或电视里选一张图片"
+                mode == Wallpaper.Mode.Custom -> "正在使用"
+                hasCustom -> "上次选的图片"
+                else -> "从 U 盘或电视里选一张图片"
             },
             selected = mode == Wallpaper.Mode.Custom,
         ) {
@@ -302,7 +302,7 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
         var showPresets by remember { mutableStateOf(mode == Wallpaper.Mode.Preset) }
         OptionRow(
             "预设风景",
-            if (showPresets) "选择下面的一张风景" else "带时间景深效果 · 按 OK 选择",
+            if (showPresets) "选择下面的一张风景" else "带时间景深效果",
             selected = mode == Wallpaper.Mode.Preset,
         ) { showPresets = !showPresets }
         if (showPresets) {
@@ -321,7 +321,7 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
         }
         if (mode != Wallpaper.Mode.App) {
             OptionRow(
-                "显示时间", if (Wallpaper.showClock) "已开启 · 按 OK 关闭" else "已关闭 · 按 OK 开启",
+                "显示时间", if (Wallpaper.showClock) "已开启" else "已关闭",
                 selected = null, toggle = Wallpaper.showClock,
             ) { Wallpaper.setShowClock(context, !Wallpaper.showClock) }
         }

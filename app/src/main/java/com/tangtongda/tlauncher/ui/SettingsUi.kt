@@ -173,8 +173,8 @@ private fun MainPage(
             title = if (tv) "主页键" else "设为默认桌面",
             subtitle = when {
                 homeOk -> "已开启：按主页键会回到 Tandroid"
-                tv -> "未开启：按 OK 打开「无障碍」，开启「Tandroid Launcher 主页键」"
-                else -> "未设置：按 OK 选择默认主屏幕应用"
+                tv -> "未开启：在「无障碍」里开启「Tandroid Launcher 主页键」"
+                else -> "未设置"
             },
             subtitleColor = if (homeOk) Color(0xFF8FE3A8) else Color(0xFFFFD27F),
             modifier = Modifier.focusRequester(first),
@@ -186,8 +186,8 @@ private fun MainPage(
         var hdmiIgnored by remember { mutableStateOf(hdmi.ignored.size) }
         SettingsRow(
             title = "HDMI 接入提示",
-            subtitle = if (hdmiOn) "已开启：设备接入时询问是否切换（音响等 ARC 设备不提示）· 按 OK 关闭"
-            else "已关闭 · 按 OK 开启",
+            subtitle = if (hdmiOn) "已开启：设备接入时询问是否切换（音响等 ARC 设备不提示）"
+            else "已关闭",
             subtitleColor = if (hdmiOn) Color(0xFF8FE3A8) else Color.White.copy(alpha = 0.6f),
         ) {
             hdmiOn = !hdmiOn
@@ -196,7 +196,7 @@ private fun MainPage(
         if (hdmiIgnored > 0) {
             SettingsRow(
                 title = "恢复不再提示的设备",
-                subtitle = "已有 $hdmiIgnored 个 HDMI 输入设为不再提示 · 按 OK 恢复",
+                subtitle = "已有 $hdmiIgnored 个 HDMI 输入设为不再提示",
             ) {
                 hdmi.clearIgnored()
                 hdmiIgnored = 0
@@ -207,10 +207,10 @@ private fun MainPage(
             title = "性能模式：${perfSetting.label}",
             subtitle = when (perfSetting) {
                 PerfMode.Setting.Auto ->
-                    if (PerfMode.lowEndDevice) "本机内存较小，已简化背景和动画 · 按 OK 切换"
-                    else "本机性能足够，使用完整效果 · 按 OK 切换"
-                PerfMode.Setting.Lite -> "不显示背景大图，天气和页面切换不播放动画 · 按 OK 切换"
-                PerfMode.Setting.Full -> "始终使用背景大图和动画 · 按 OK 切换"
+                    if (PerfMode.lowEndDevice) "本机内存较小，已简化背景和动画"
+                    else "本机性能足够，使用完整效果"
+                PerfMode.Setting.Lite -> "不显示背景大图，天气和页面切换不播放动画"
+                PerfMode.Setting.Full -> "始终使用背景大图和动画"
             },
         ) {
             val all = PerfMode.Setting.entries
@@ -284,8 +284,10 @@ private fun DisclaimerPage() {
     PageHeader("免责声明")
     val paragraphs = listOf(
         "Tandroid Launcher 是个人开发的开源桌面，免费使用，按“现状”提供，不对使用中出现的任何问题承担责任。",
-        "「开放市场」只提供各应用官方或正规渠道（官网、当贝市场官网、F-Droid 及其镜像、作者在 GitHub 发布的版本）的下载入口，" +
+        "「Market」只提供各应用官方或正规渠道（官网、当贝市场官网、作者在 GitHub 发布的版本）的下载入口，" +
             "安装包的版权和责任归原作者所有。本应用不提供、不内置任何影视资源或直播源。",
+        "「Open Shelf」是 wingedpanther 开发的开源电视应用商店（GPL-3.0），从作者的 GitHub 发布页下载安装；" +
+            "其中的应用由 Open Shelf 提供，与本项目无关。",
         "界面中出现的电视品牌、游戏主机、应用名称和图标是其各自所有者的商标，仅用于识别，与本项目无关联、未获背书。",
         "图标来自 Icons8（icons8.com）。天气数据来自中国气象局和 Open-Meteo；影视背景图和信息来自 TMDB。" +
             "This product uses the TMDB API but is not endorsed or certified by TMDB.",

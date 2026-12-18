@@ -128,6 +128,7 @@ import com.tangtongda.tlauncher.data.AppInfo
 import com.tangtongda.tlauncher.data.CatalogApp
 import com.tangtongda.tlauncher.data.TvBrand
 import com.tangtongda.tlauncher.data.StoreState
+import com.tangtongda.tlauncher.data.openShelf
 import com.tangtongda.tlauncher.data.Backdrop
 import com.tangtongda.tlauncher.data.GENERAL_KEY
 import com.tangtongda.tlauncher.data.MediaItem
@@ -205,9 +206,10 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
     val weatherCity by vm.weatherCity.collectAsStateWithLifecycle()
     val catalog by vm.catalog.collectAsStateWithLifecycle()
     val storeState by vm.storeState.collectAsStateWithLifecycle()
-    val storeSearch by vm.storeSearch.collectAsStateWithLifecycle()
-    val storeSearching by vm.storeSearching.collectAsStateWithLifecycle()
-    val storeSearchFailed by vm.storeSearchFailed.collectAsStateWithLifecycle()
+    val openShelfPending by vm.openShelfPending.collectAsStateWithLifecycle()
+    val openShelfInstalled by vm.openShelfInstalled.collectAsStateWithLifecycle()
+    // Back from the system installer with Open Shelf now in the app list: open it.
+    LaunchedEffect(openShelfPending, apps) { if (openShelfPending) vm.finishOpenShelf() }
     val hdmiPrompt by vm.hdmiPrompt.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
     var showControl by remember { mutableStateOf(false) }
@@ -247,10 +249,8 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
         catalog = catalog,
         storeState = storeState,
         onInstallCatalog = vm::installCatalog,
-        storeSearch = storeSearch,
-        storeSearching = storeSearching,
-        storeSearchFailed = storeSearchFailed,
-        onSearchStore = vm::searchStore,
+        onOpenShelf = vm::openShelf,
+        openShelfInstalled = openShelfInstalled,
         onSettings = vm::openSettings, // gear = system settings; the 设置 tile opens ours
         onControlCenter = {
             Frost.capture(activity) // frosted background for the overlay
@@ -294,7 +294,7 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
 enum class HomeTab { Home, Media, Apps }
 
 /** Second-level menu on the App tab. */
-enum class AppsPage(val label: String) { All("全部应用"), Store("开放市场"), Usb("从 USB 设备安装") }
+enum class AppsPage(val label: String) { All("Apps"), Store("Market"), Shelf("Open Shelf"), Usb("USB") }
 
 // ---------- Stateless UI (used by previews too) ----------
 
@@ -322,10 +322,8 @@ fun HomeContent(
     catalog: List<CatalogApp> = emptyList(),
     storeState: Map<String, StoreState> = emptyMap(),
     onInstallCatalog: (CatalogApp) -> Unit = {},
-    storeSearch: List<CatalogApp> = emptyList(),
-    storeSearching: Boolean = false,
-    storeSearchFailed: Boolean = false,
-    onSearchStore: (String) -> Unit = {},
+    onOpenShelf: () -> Unit = {},
+    openShelfInstalled: Boolean = false,
     onSettings: () -> Unit = {},
     onControlCenter: () -> Unit = {},
     now: LocalDateTime? = null, // fixed time for previews
@@ -601,8 +599,11 @@ fun HomeContent(
                 }
                 if (tab == HomeTab.Apps) {
                     Spacer(Modifier.height(NavBarHeight + 24.dp))
-                    // Second-level menu: 全部应用 / 开放市场 / 从 USB 设备安装. Like the top bar,
-                    // the page switches as focus lands on an item.
+                    // Second-level menu: Apps / Market / Open Shelf / USB. Like the
+                    // top bar, the page switches as focus lands on an item. Open Shelf is another
+                    // app: once installed its item is an action (like 直播 on the top bar), OK
+                    // opens it and the page underneath stays; until then it has a page with one
+                    // card, which shows the download and any error.
                     Row(
                         Modifier
                             .padding(horizontal = SideMargin)
@@ -614,8 +615,11 @@ fun HomeContent(
                                 page.label,
                                 Modifier.focusRequester(appsPageFocus.getValue(page)),
                                 selected = appsPage == page,
-                                onFocused = { appsPage = page },
-                                onClick = { appsPage = page },
+                                onFocused = { if (page != AppsPage.Shelf || !openShelfInstalled) appsPage = page },
+                                onClick = {
+                                    if (page != AppsPage.Shelf || !openShelfInstalled) appsPage = page
+                                    if (page == AppsPage.Shelf) onOpenShelf()
+                                },
                             )
                         }
                     }
@@ -631,10 +635,14 @@ fun HomeContent(
                                 apps = catalog,
                                 states = storeState,
                                 onInstall = onInstallCatalog,
-                                searchHits = storeSearch,
-                                searching = storeSearching,
-                                searchFailed = storeSearchFailed,
-                                onSearch = onSearchStore,
+                                modifier = Modifier.padding(horizontal = SideMargin),
+                            )
+                        }
+                        AppsPage.Shelf -> {
+                            Spacer(Modifier.height(24.dp))
+                            OpenShelfPanel(
+                                state = storeState[openShelf.id] ?: StoreState.Idle,
+                                onOpen = onOpenShelf,
                                 modifier = Modifier.padding(horizontal = SideMargin),
                             )
                         }
@@ -658,12 +666,11 @@ fun HomeContent(
                         hero?.label.orEmpty()
                     },
                     subtitle = if (hero == Tile.SystemFolder) {
-                        "${brand.name} 预装的 ${folderApps.size} 个应用 · 按 OK 打开"
+                        "${brand.name} 预装的 ${folderApps.size} 个应用"
                     } else if (hero == Tile.WeatherTile && weather != null) {
                         listOfNotNull(
                             weather.description,
                             if (weather.high != null && weather.low != null) "${weather.low}° / ${weather.high}°" else null,
-                            "按 OK 查看详细预报",
                         ).joinToString(" · ")
                     } else {
                         heroBackdrop?.let { "${it.caption} · ${it.title}" }
@@ -1490,7 +1497,7 @@ private fun SystemFolderDialog(
                 }
                 Spacer(Modifier.height(18.dp))
             }
-            Text("长按可移到首页 · 按返回键关闭", color = TextSecondary.copy(alpha = 0.7f), fontSize = 12.sp)
+            Text("长按可移到首页", color = TextSecondary.copy(alpha = 0.7f), fontSize = 12.sp)
         }
     }
 }
