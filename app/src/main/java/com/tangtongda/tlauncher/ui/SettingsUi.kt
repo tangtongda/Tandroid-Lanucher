@@ -51,6 +51,7 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.tangtongda.tlauncher.data.Cleanup
 import com.tangtongda.tlauncher.BuildConfig
 import com.tangtongda.tlauncher.data.SelfUpdate
 import kotlinx.coroutines.launch
@@ -215,6 +216,17 @@ private fun MainPage(
         ) {
             val all = PerfMode.Setting.entries
             PerfMode.set(context, all[(all.indexOf(perfSetting) + 1) % all.size])
+        }
+        var cacheBytes by remember { mutableStateOf<Long?>(null) }
+        LaunchedEffect(Unit) { cacheBytes = Cleanup.size(context) }
+        SettingsRow(
+            title = "清理缓存",
+            subtitle = cacheBytes?.let { "图片和安装包 · ${Cleanup.format(it)}" } ?: "图片和安装包",
+        ) {
+            scope.launch {
+                Cleanup.clear(context)
+                cacheBytes = Cleanup.size(context)
+            }
         }
         SettingsRow(
             title = "检查更新",

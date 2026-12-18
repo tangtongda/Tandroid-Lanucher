@@ -22,9 +22,12 @@ import java.io.IOException
  */
 class TLauncherApp : Application(), ImageLoaderFactory {
 
+    /** Disk cache for images; emptied from 设置 → 清理缓存 (see data/Cleanup.kt). */
+    val imageCache: Cache by lazy { Cache(cacheDir.resolve("image_http_cache"), 200L * 1024 * 1024) }
+
     override fun newImageLoader(): ImageLoader {
         val client = OkHttpClient.Builder()
-            .cache(Cache(cacheDir.resolve("image_http_cache"), 200L * 1024 * 1024))
+            .cache(imageCache)
             // Fresh for 2 h regardless of what the CDN says.
             .addNetworkInterceptor { chain ->
                 chain.proceed(chain.request()).newBuilder()

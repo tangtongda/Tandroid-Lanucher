@@ -60,6 +60,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -100,6 +101,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -210,6 +212,14 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
     val openShelfInstalled by vm.openShelfInstalled.collectAsStateWithLifecycle()
     // Back from the system installer with Open Shelf now in the app list: open it.
     LaunchedEffect(openShelfPending, apps) { if (openShelfPending) vm.finishOpenShelf() }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.onResume()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val hdmiPrompt by vm.hdmiPrompt.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
     var showControl by remember { mutableStateOf(false) }
@@ -292,6 +302,9 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
 
 /** Top navigation, modelled on Google TV's bar (minus Library). "直播" is an action, not a page. */
 enum class HomeTab { Home, Media, Apps }
+
+/** 首页 with a wallpaper: no key press for this long and the tiles fade out. */
+private const val IDLE_MS = 2 * 60 * 1000L
 
 /** Second-level menu on the App tab. */
 enum class AppsPage(val label: String) { All("Apps"), Store("Market"), Shelf("Open Shelf"), Usb("USB") }
@@ -545,7 +558,50 @@ fun HomeContent(
         label = "navShown",
     )
 
-    Box(Modifier.fillMaxSize().onPreviewKeyEvent { UiSounds.onKey(it); false }) {
+    // A wallpaper is meant to be looked at: after two minutes without a key press on 首页 the
+    // tiles and the bar fade away, leaving the picture and its clock; any key brings them back
+    // (that key does nothing else). Not while a dialog (control centre…) or another app is in front.
+    var lastInput by remember { mutableStateOf(android.os.SystemClock.uptimeMillis()) }
+    var idle by remember { mutableStateOf(false) }
+    var swallowKeyUp by remember { mutableStateOf(false) }
+    val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    val canIdle = wallpaperActive && tab == HomeTab.Home && windowFocused && moving == null
+    LaunchedEffect(canIdle) {
+        lastInput = android.os.SystemClock.uptimeMillis()
+        idle = false
+        while (canIdle) {
+            delay(2_000)
+            if (android.os.SystemClock.uptimeMillis() - lastInput > IDLE_MS) idle = true
+        }
+    }
+    val idleShown by animateFloatAsState(
+        targetValue = if (idle) 0f else 1f,
+        animationSpec = tween(if (PerfMode.lite) 0 else 900, easing = Emphasized),
+        label = "idleShown",
+    )
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                UiSounds.onKey(event)
+                lastInput = android.os.SystemClock.uptimeMillis()
+                when {
+                    idle -> { idle = false; swallowKeyUp = event.type == KeyEventType.KeyDown; true }
+                    swallowKeyUp && event.type == KeyEventType.KeyUp -> { swallowKeyUp = false; true }
+                    else -> false
+                }
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        lastInput = android.os.SystemClock.uptimeMillis()
+                        idle = false
+                    }
+                }
+            },
+    ) {
         SideEffect { WallpaperWeather.current = weather }
         if (wallpaperActive) {
             // 控制中心 → 背景: a chosen picture / preset instead of the per-app artwork. The big
@@ -567,7 +623,7 @@ fun HomeContent(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = (scroll.value / 260f).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = (scroll.value / 260f).coerceIn(0f, 1f) * idleShown }
                 .background(Background.copy(alpha = 0.92f)),
         )
 
@@ -578,7 +634,7 @@ fun HomeContent(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = contentIn.value
+                        alpha = contentIn.value * idleShown
                         translationY = (1f - contentIn.value) * 16.dp.toPx()
                     }
                     .verticalScroll(scroll) // focus on lower rows scrolls the page
@@ -705,7 +761,7 @@ fun HomeContent(
             Modifier
                 .padding(top = 27.dp)
                 .graphicsLayer {
-                    alpha = navShown
+                    alpha = navShown * idleShown
                     translationY = (1f - navShown) * -24.dp.toPx()
                 }
                 .onFocusChanged { navFocused = it.hasFocus },

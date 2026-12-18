@@ -334,6 +334,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = AppStoreRepository(app)
 
+    init {
+        // Downloaded APKs: drop each one once its app shows up as installed, and stale ones.
+        viewModelScope.launch {
+            apps.filterNotNull().collect { installed ->
+                store.cleanDownloads(
+                    (appCatalog + openShelf).filter { c ->
+                        installed.any { c.detect.containsMatchIn(it.packageName) || c.detect.containsMatchIn(it.label) }
+                    }.map { it.id },
+                )
+            }
+        }
+    }
+
     /** Catalog apps that aren't installed yet (BBLL disappears from the list once it is). */
     val catalog: StateFlow<List<CatalogApp>> = apps
         .map { list ->
@@ -356,6 +369,18 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         _storeState.value = _storeState.value + (id to state)
     }
 
+    /** The app whose install is waiting for "install unknown apps" to be allowed in system settings. */
+    private var awaitingPermission: CatalogApp? = null
+
+    /** Back on screen: if that permission has been granted meanwhile, carry on with the install. */
+    fun onResume() {
+        val item = awaitingPermission ?: return
+        if (!store.canInstall()) return
+        awaitingPermission = null
+        setStore(item.id, StoreState.Idle)
+        installCatalog(item)
+    }
+
     /** Bundled copy first, otherwise the latest GitHub release; then the system installer. */
     fun installCatalog(item: CatalogApp) {
         val current = _storeState.value[item.id]
@@ -366,6 +391,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!store.canInstall()) {
             setStore(item.id, StoreState.NeedsPermission)
+            awaitingPermission = item
             store.openInstallPermission() // user allows once, comes back, presses again
             return
         }
