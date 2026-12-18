@@ -284,8 +284,10 @@ private fun DisclaimerPage() {
     PageHeader("免责声明")
     val paragraphs = listOf(
         "Tandroid Launcher 是个人开发的开源桌面，免费使用，按“现状”提供，不对使用中出现的任何问题承担责任。",
-        "「开放市场」只提供各应用官方或正规渠道（官网、当贝市场官网、F-Droid 及其镜像、作者在 GitHub 发布的版本）的下载入口，" +
+        "「Market」只提供各应用官方或正规渠道（官网、当贝市场官网、作者在 GitHub 发布的版本）的下载入口，" +
             "安装包的版权和责任归原作者所有。本应用不提供、不内置任何影视资源或直播源。",
+        "「Open Shelf」是 wingedpanther 开发的开源电视应用商店（GPL-3.0），从作者的 GitHub 发布页下载安装；" +
+            "其中的应用由 Open Shelf 提供，与本项目无关。",
         "界面中出现的电视品牌、游戏主机、应用名称和图标是其各自所有者的商标，仅用于识别，与本项目无关联、未获背书。",
         "图标来自 Icons8（icons8.com）。天气数据来自中国气象局和 Open-Meteo；影视背景图和信息来自 TMDB。" +
             "This product uses the TMDB API but is not endorsed or certified by TMDB.",

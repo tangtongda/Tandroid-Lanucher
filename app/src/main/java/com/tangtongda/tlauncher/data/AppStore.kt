@@ -49,17 +49,17 @@ sealed interface StoreSource {
     data class Dangbei(val page: String, val known: String) : StoreSource
 
     /**
-     * F-Droid: open-source apps built and signed by F-Droid itself from source. The newest
-     * version comes from f-droid.org's package API; the file from a mainland university mirror
-     * first (see [downloadCandidates]), then f-droid.org.
-     */
-    data class FDroid(val packageName: String) : StoreSource
-
-    /**
      * A vendor's own "latest version" API that returns JSON with the APK link in it, e.g.
      * Quark: pan.quark.cn/api/client_version → data.tvInstallUrl. [known] if the API can't be read.
      */
     data class JsonLink(val api: String, val path: List<String>, val known: String) : StoreSource
+
+    /**
+     * Only on Google Play: the developer publishes no APK of its own (Plex stopped in 2025, and
+     * those were for Plex Pass members). The card opens the app's Play Store page, and is only
+     * shown on TVs that have the Play Store.
+     */
+    data class PlayStore(val packageName: String) : StoreSource
 }
 
 data class CatalogApp(
@@ -78,13 +78,13 @@ data class CatalogApp(
     val colors: List<Color>,
     /** Extra words for search: pinyin, initials, English names ("yunshitingjiguang ysjg tencent"). */
     val keywords: String = "",
-    /** The app's own icon, from where we download it (dangbei.com / F-Droid); else gradient + initials. */
+    /** The app's own icon, from where we download it (dangbei.com); else gradient + initials. */
     val iconUrl: String? = null,
     /** Icon shipped in the APK (for apps whose icons live on GitHub, often unreachable in China). */
     val iconRes: Int? = null,
     /**
-     * True: published by the app's own developer (official TV editions, F-Droid builds, the
-     * project's own GitHub releases). False: an unofficial client or repackaged build: badged
+     * True: published by the app's own developer (official TV editions, the project's own
+     * GitHub releases). False: an unofficial client or repackaged build: badged
      * as third-party in the market.
      */
     val official: Boolean = true,
@@ -200,6 +200,19 @@ val appCatalog = listOf(
         keywords = "wangyiyunyinyue wyy netease cloudmusic music",
         iconUrl = "https://img.znds.com/images/20250513/OzNAQ7y7zE4PL.png",
     ),
+    // Kugou's own TV edition, from its download page (download.kugou.com → 酷狗音乐 TV版); the link
+    // redirects to the newest APK. Kuwo has no TV edition on kuwo.cn (phone, PC and car only).
+    CatalogApp(
+        id = "kugou",
+        name = "酷狗音乐",
+        description = "酷狗音乐电视版",
+        source = StoreSource.Url("https://download.kugou.com/dl/kugou_tv"),
+        category = "音乐",
+        detect = Regex("com\\.kugou\\.android\\.tv|酷狗", RegexOption.IGNORE_CASE),
+        colors = listOf(Color(0xFF4FB4FF), Color(0xFF1E78E6)),
+        keywords = "kugouyinyue kgyy kugou music",
+        iconUrl = "https://imge.kugou.com/commendpic/20190103/20190103182938343657.png",
+    ),
     CatalogApp(
         id = "kge",
         name = "全民K歌",
@@ -250,6 +263,17 @@ val appCatalog = listOf(
         colors = listOf(Color(0xFF4FC3F7), Color(0xFF0288D1)),
         keywords = "dangbeibofangqi dbbfq aliyunpan alyp alipan aliyun",
         iconUrl = "https://jt.dangbei.net/newdangbei/softwares/dbbfq-big.png?x-oss-process=image/quality,Q_75/resize,w_256",
+    ),
+    CatalogApp(
+        id = "plex",
+        name = "Plex",
+        description = "自建媒体服务器",
+        source = StoreSource.PlayStore("com.plexapp.android"),
+        category = "影视",
+        detect = Regex("com\\.plexapp\\.android"),
+        colors = listOf(Color(0xFFE5A00D), Color(0xFF1F2326)),
+        keywords = "jiatingyingyuan player media server nas",
+        iconUrl = "https://www.plex.tv/wp-content/themes/plex/assets/img/favicons/plex-180.png",
     ),
     CatalogApp(
         id = "bbll",
@@ -322,8 +346,7 @@ val appCatalog = listOf(
         id = "jellyfin",
         name = "Jellyfin",
         description = "自建媒体服务器",
-        source = StoreSource.FDroid("org.jellyfin.androidtv"),
-        fallback = StoreSource.GitHub("jellyfin/jellyfin-androidtv"),
+        source = StoreSource.GitHub("jellyfin/jellyfin-androidtv"),
         preferAsset = Regex("-release\\.apk$", RegexOption.IGNORE_CASE), // not the -debug build
         category = "开源 / 第三方",
         detect = Regex("org\\.jellyfin"),
@@ -335,8 +358,7 @@ val appCatalog = listOf(
         id = "nova",
         name = "Nova 播放器",
         description = "本地 / NAS 播放器",
-        source = StoreSource.GitHub("nova-video-player/aos-AVP"), // newer than F-Droid's build
-        fallback = StoreSource.FDroid("org.courville.nova"),
+        source = StoreSource.GitHub("nova-video-player/aos-AVP"),
         category = "开源 / 第三方",
         detect = Regex("org\\.courville\\.nova"),
         colors = listOf(Color(0xFF5C6BC0), Color(0xFF283593)),
@@ -347,8 +369,7 @@ val appCatalog = listOf(
         id = "moonlight",
         name = "Moonlight",
         description = "电脑游戏串流",
-        source = StoreSource.FDroid("com.limelight"),
-        fallback = StoreSource.GitHub("moonlight-stream/moonlight-android"),
+        source = StoreSource.GitHub("moonlight-stream/moonlight-android"),
         preferAsset = Regex("nonRoot", RegexOption.IGNORE_CASE),
         category = "开源 / 第三方",
         detect = Regex("com\\.limelight"),
@@ -372,6 +393,25 @@ val appCatalog = listOf(
 )
 
 /**
+ * Open Shelf (github.com/wingedpanther/openshelf, GPL-3.0): an app store for open-source Android
+ * TV apps on GitHub. Not a card in the market but its own entry on the 应用 page: pressing it
+ * installs the author's latest release, then opens it; from there people browse, install and
+ * update the open-source apps themselves.
+ */
+const val OPEN_SHELF_PACKAGE = "io.github.wingedpanther.openshelf"
+
+val openShelf = CatalogApp(
+    id = "openshelf",
+    name = "Open Shelf",
+    description = "开源电视应用商店",
+    source = StoreSource.GitHub("wingedpanther/openshelf"),
+    category = "应用商店",
+    detect = Regex(Regex.escape(OPEN_SHELF_PACKAGE)),
+    colors = listOf(Color(0xFF8B8CFF), Color(0xFF4B4FD6)),
+    iconRes = R.drawable.store_openshelf,
+)
+
+/**
  * GitHub release downloads redirect to githubusercontent.com, which is often unreachable or very
  * slow on mainland networks. These public "GitHub file proxies" fetch the same file for you; the
  * SHA-256 check after download catches any proxy that serves something else. Tried in order,
@@ -383,19 +423,8 @@ val githubProxies = listOf(
 )
 
 /** The direct URL first, then the same URL through each proxy (GitHub links only). */
-fun downloadCandidates(url: String): List<String> = when {
-    url.startsWith("https://github.com/") -> listOf(url) + githubProxies.map { it + url }
-    url.startsWith(FDROID_REPO) -> fdroidMirrors.map { it + url.removePrefix(FDROID_REPO) } + url
-    else -> listOf(url)
-}
-
-const val FDROID_REPO = "https://f-droid.org/repo/"
-
-/** Official F-Droid mirrors at mainland universities (same files, same F-Droid signatures). */
-val fdroidMirrors = listOf(
-    "https://mirrors.tuna.tsinghua.edu.cn/fdroid/repo/",
-    "https://mirrors.ustc.edu.cn/fdroid/repo/",
-)
+fun downloadCandidates(url: String): List<String> =
+    if (url.startsWith("https://github.com/")) listOf(url) + githubProxies.map { it + url } else listOf(url)
 
 sealed interface StoreState {
     data object Idle : StoreState
@@ -422,9 +451,22 @@ class AppStoreRepository(private val context: Context) {
             pick.url to pick.sha256
         }
         is StoreSource.Dangbei -> resolveDangbei(source) to null
-        is StoreSource.FDroid -> resolveFDroid(source.packageName) to null
         is StoreSource.JsonLink -> resolveJsonLink(source) to null
+        is StoreSource.PlayStore -> error("请在 Google Play 安装")
     }
+
+    val hasPlayStore: Boolean by lazy {
+        runCatching { context.packageManager.getPackageInfo("com.android.vending", 0) }.isSuccess
+    }
+
+    /** Opens the app's page in the Play Store (the TV one handles market:// links). */
+    fun openPlayStore(packageName: String): Boolean = runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+                .setPackage("com.android.vending")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
 
     private suspend fun resolveJsonLink(source: StoreSource.JsonLink): String = withContext(Dispatchers.IO) {
         runCatching {
@@ -433,52 +475,6 @@ class AppStoreRepository(private val context: Context) {
             (node as? String)?.takeIf { it.startsWith("https://") }
         }.getOrNull() ?: source.known
     }
-
-    /** F-Droid's suggested (newest stable) build of a package. */
-    private suspend fun resolveFDroid(pkg: String): String = withContext(Dispatchers.IO) {
-        val json = JSONObject(httpGet("https://f-droid.org/api/v1/packages/$pkg"))
-        val code = json.optLong("suggestedVersionCode").takeIf { it > 0 }
-            ?: json.optJSONArray("packages")?.optJSONObject(0)?.optLong("versionCode")?.takeIf { it > 0 }
-            ?: error("F-Droid 上没有找到这个应用")
-        "$FDROID_REPO${pkg}_$code.apk"
-    }
-
-    /**
-     * 开放市场 search: F-Droid's own search service. Each hit becomes an installable entry
-     * (installed from F-Droid like the catalog's F-Droid apps). Null if it can't be reached
-     * (search.f-droid.org is often blocked on mainland networks).
-     */
-    suspend fun searchFDroid(query: String): List<CatalogApp>? = withContext(Dispatchers.IO) {
-        val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")
-        val root = runCatching { JSONObject(httpGet("https://search.f-droid.org/api/search_apps?q=$q")) }.getOrNull()
-            ?: return@withContext null
-        val apps = root.optJSONArray("apps") ?: return@withContext null
-        (0 until apps.length()).mapNotNull { i ->
-            val a = apps.optJSONObject(i) ?: return@mapNotNull null
-            val pkg = a.optString("url").substringAfter("/packages/", "").substringBefore('/').trim()
-            if (pkg.isBlank()) return@mapNotNull null
-            val name = a.optString("name").ifBlank { pkg }
-            val palette = fdroidColors[(pkg.hashCode() and 0x7fffffff) % fdroidColors.size]
-            CatalogApp(
-                id = "fdroid:$pkg",
-                name = name,
-                description = a.optString("summary").ifBlank { "F-Droid 开源应用" },
-                source = StoreSource.FDroid(pkg),
-                category = "F-Droid",
-                detect = Regex(Regex.escape(pkg)),
-                colors = palette,
-                iconUrl = a.optString("icon").takeIf { it.startsWith("http") },
-            )
-        }
-    }
-
-    private val fdroidColors = listOf(
-        listOf(Color(0xFF7CC4FF), Color(0xFF2F7FD8)),
-        listOf(Color(0xFF8BE08F), Color(0xFF2E9E4F)),
-        listOf(Color(0xFFFFB27A), Color(0xFFE0682A)),
-        listOf(Color(0xFFC9A0FF), Color(0xFF7A4FE0)),
-        listOf(Color(0xFFFF9AA8), Color(0xFFD6455E)),
-    )
 
     /** Newest download link on the app's dangbei.com page; the known one if the page can't be read. */
     private suspend fun resolveDangbei(source: StoreSource.Dangbei): String = withContext(Dispatchers.IO) {

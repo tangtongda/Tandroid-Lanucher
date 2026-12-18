@@ -37,8 +37,9 @@ Tandroid Launcher 是个人、非商业项目。以下资源归各自所有者�
 
 ## 开放市场
 
-- 官方电视版应用的下载地址与图标来自 [当贝市场官网](https://www.dangbei.com/app/)；夸克网盘电视版来自 [夸克网盘官网](https://pan.quark.cn)。安装包均从上述官方渠道实时下载，不随本项目分发。
-- 开源应用来自作者的 GitHub Releases 或 [F-Droid](https://f-droid.org)（及清华、中科大镜像）。Jellyfin、Moonlight、Nova、SmartTube、Kodi 的图标取自各自开源仓库，版权归原项目所有，仅用于识别应用。
+- 官方电视版应用的下载地址与图标来自 [当贝市场官网](https://www.dangbei.com/app/)；夸克网盘电视版来自 [夸克网盘官网](https://pan.quark.cn)；酷狗音乐电视版来自 [酷狗官网下载页](https://download.kugou.com)。Plex 只跳转到它在 Google Play 的页面，图标来自 [plex.tv](https://www.plex.tv)。安装包均从上述官方渠道实时下载，不随本项目分发。
+- 开源应用来自作者的 GitHub Releases。Jellyfin、Moonlight、Nova、SmartTube、Kodi 的图标取自各自开源仓库，版权归原项目所有，仅用于识别应用。
+- 「应用 → Open Shelf」安装并打开 [Open Shelf](https://github.com/wingedpanther/openshelf)（作者 wingedpanther，GPL-3.0），安装包从其 GitHub Releases 实时下载，不随本项目分发，未使用其代码与应用目录。图标（`store_openshelf.webp`）取自该仓库，版权归原项目所有，仅用于识别应用。
 - 应用名称与图标是其各自所有者的商标，仅用于识别。
 
 ## 内置 / 推荐应用

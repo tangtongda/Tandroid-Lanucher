@@ -20,7 +20,10 @@ import com.tangtongda.tlauncher.data.defaultShortcuts
 import com.tangtongda.tlauncher.data.AppStoreRepository
 import com.tangtongda.tlauncher.data.CatalogApp
 import com.tangtongda.tlauncher.data.StoreState
+import com.tangtongda.tlauncher.data.StoreSource
 import com.tangtongda.tlauncher.data.appCatalog
+import com.tangtongda.tlauncher.data.OPEN_SHELF_PACKAGE
+import com.tangtongda.tlauncher.data.openShelf
 import com.tangtongda.tlauncher.data.networkAvailable
 import com.tangtongda.tlauncher.data.isFolderCandidate
 import com.tangtongda.tlauncher.data.tvBrand
@@ -335,41 +338,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val catalog: StateFlow<List<CatalogApp>> = apps
         .map { list ->
             val installed = list.orEmpty()
-            appCatalog.filter { c -> installed.none { c.detect.containsMatchIn(it.packageName) || c.detect.containsMatchIn(it.label) } }
+            appCatalog.filter { c ->
+                (c.source !is StoreSource.PlayStore || store.hasPlayStore) &&
+                    installed.none { c.detect.containsMatchIn(it.packageName) || c.detect.containsMatchIn(it.label) }
+            }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    /** 开放市场 search: F-Droid hits for the current query (apps already in the catalog or installed left out). */
-    private val _storeSearch = MutableStateFlow<List<CatalogApp>>(emptyList())
-    val storeSearch: StateFlow<List<CatalogApp>> = _storeSearch.asStateFlow()
-    /** F-Droid couldn't be reached for the last query. */
-    private val _storeSearchFailed = MutableStateFlow(false)
-    val storeSearchFailed: StateFlow<Boolean> = _storeSearchFailed.asStateFlow()
-    private val _storeSearching = MutableStateFlow(false)
-    val storeSearching: StateFlow<Boolean> = _storeSearching.asStateFlow()
-    private var storeSearchJob: Job? = null
-
-    fun searchStore(query: String) {
-        storeSearchJob?.cancel()
-        if (query.isBlank()) {
-            _storeSearch.value = emptyList()
-            _storeSearching.value = false
-            _storeSearchFailed.value = false
-            return
-        }
-        storeSearchJob = viewModelScope.launch {
-            delay(500) // typing on a remote is slow: search once it settles
-            _storeSearching.value = true
-            val hits = store.searchFDroid(query)
-            _storeSearchFailed.value = hits == null
-            val installed = apps.value.orEmpty()
-            _storeSearch.value = hits.orEmpty().filter { hit ->
-                installed.none { hit.detect.containsMatchIn(it.packageName) } &&
-                    appCatalog.none { it.source == hit.source || it.fallback == hit.source }
-            }
-            _storeSearching.value = false
-        }
-    }
 
     private val _storeState = MutableStateFlow<Map<String, StoreState>>(emptyMap())
     val storeState: StateFlow<Map<String, StoreState>> = _storeState.asStateFlow()
@@ -382,6 +356,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun installCatalog(item: CatalogApp) {
         val current = _storeState.value[item.id]
         if (current is StoreState.Resolving || current is StoreState.Downloading || current is StoreState.Installing) return
+        (item.source as? StoreSource.PlayStore)?.let { play ->
+            if (!store.openPlayStore(play.packageName)) setStore(item.id, StoreState.Failed("打不开 Google Play"))
+            return
+        }
         if (!store.canInstall()) {
             setStore(item.id, StoreState.NeedsPermission)
             store.openInstallPermission() // user allows once, comes back, presses again
@@ -434,6 +412,35 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 setStore(item.id, StoreState.Idle) // installer is on screen; the card hides once installed
             }.onFailure { setStore(item.id, StoreState.Failed(it.message ?: "安装失败")) }
         }
+    }
+
+    // ---------- Open Shelf ----------
+
+    /** Set while Open Shelf is being installed for 应用 → Open Shelf, so it opens once it's there. */
+    private val _openShelfPending = MutableStateFlow(false)
+    val openShelfPending: StateFlow<Boolean> = _openShelfPending.asStateFlow()
+
+    val openShelfInstalled: StateFlow<Boolean> = apps
+        .map { list -> list.orEmpty().any { it.packageName == OPEN_SHELF_PACKAGE } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Opens Open Shelf; when it isn't installed yet, installs the author's latest release first. */
+    fun openShelf() {
+        if (repo.launch(OPEN_SHELF_PACKAGE)) return
+        _openShelfPending.value = true
+        installCatalog(openShelf)
+    }
+
+    /**
+     * Called when we're back on screen with an install pending (the system installer has closed).
+     * Opens Open Shelf if it has just been installed. "Just": the installer's own 打开 button may
+     * have been used instead, and coming home from there much later must not open it again.
+     */
+    fun finishOpenShelf() {
+        val pm = getApplication<Application>().packageManager
+        val installedAt = runCatching { pm.getPackageInfo(OPEN_SHELF_PACKAGE, 0).lastUpdateTime }.getOrNull() ?: return
+        _openShelfPending.value = false
+        if (System.currentTimeMillis() - installedAt < 60_000) repo.launch(OPEN_SHELF_PACKAGE)
     }
 
     private companion object {
