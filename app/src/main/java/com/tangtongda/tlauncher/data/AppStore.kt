@@ -10,11 +10,12 @@ import android.provider.Settings
 import androidx.compose.ui.graphics.Color
 import com.tangtongda.tlauncher.R
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -589,32 +590,64 @@ class AppStoreRepository(private val context: Context) {
     }
 
     /**
-     * Which of [urls] answer right now, fastest first; the ones that don't are left out. Asks each
-     * for its first byte, all at once, so a dead GitHub proxy (or GitHub itself on a mainland
-     * network) costs a few seconds here instead of a 30 s stall in DownloadManager each. A single
-     * URL isn't probed. A proxy's HTML error page doesn't count as an answer.
+     * Which of [urls] to download from, best first. [urls] is the direct link followed by the
+     * same file through each GitHub proxy. Each is asked for its first byte, all at once, so a
+     * dead proxy (or GitHub itself on a mainland network) costs a moment here instead of a stall
+     * in DownloadManager. A single URL isn't probed.
+     *
+     * - The direct link wins as soon as it answers (within 3 s): no third party in between.
+     * - Otherwise the first proxy to answer; the wait ends there, not at the slowest one.
+     * - Ones that answered later, or are still silent, follow as fallbacks; ones that failed
+     *   (or sent a proxy's HTML error page) are dropped. Empty when nothing answers within 6 s.
      */
     suspend fun reachable(urls: List<String>): List<String> {
         if (urls.size < 2) return urls
-        return coroutineScope {
-            urls.map { url ->
-                async(Dispatchers.IO) {
-                    val start = System.currentTimeMillis()
-                    val ok = runCatching {
-                        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                        try {
-                            conn.connectTimeout = 5_000
-                            conn.readTimeout = 5_000
-                            conn.setRequestProperty("User-Agent", "Tandroid-Launcher")
-                            conn.setRequestProperty("Range", "bytes=0-0")
-                            conn.responseCode in 200..299 && conn.contentType?.startsWith("text/html") != true
-                        } finally {
-                            conn.disconnect()
-                        }
-                    }.getOrDefault(false)
-                    if (ok) url to System.currentTimeMillis() - start else null
-                }
-            }.awaitAll().filterNotNull().sortedBy { it.second }.map { it.first }
+        val direct = urls.first()
+        val answered = java.util.concurrent.ConcurrentHashMap<String, Long>() // url → ms it took
+        val failed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val start = System.currentTimeMillis()
+        urls.forEach { url ->
+            scope.launch {
+                val ok = runCatching {
+                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    try {
+                        conn.connectTimeout = 5_000
+                        conn.readTimeout = 5_000
+                        conn.setRequestProperty("User-Agent", "Tandroid-Launcher")
+                        conn.setRequestProperty("Range", "bytes=0-0")
+                        conn.responseCode in 200..299 && conn.contentType?.startsWith("text/html") != true
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrDefault(false)
+                if (ok) answered[url] = System.currentTimeMillis() - start else failed += url
+            }
+        }
+        while (true) {
+            val waited = System.currentTimeMillis() - start
+            val directOut = direct in failed || waited > 3_000
+            if (answered.containsKey(direct)) break
+            if (directOut && answered.isNotEmpty()) break
+            if (answered.size + failed.size == urls.size || waited > 6_000) break
+            delay(50)
+        }
+        scope.cancel() // probes still waiting on a socket end at their own timeout
+        val ok = answered.entries.sortedBy { it.value }.map { it.key }
+        val silent = urls.filter { !answered.containsKey(it) && it !in failed }
+        return if (ok.isEmpty()) emptyList() else (listOf(direct).filter { it in ok } + ok + silent).distinct()
+    }
+
+    /**
+     * Deletes downloaded APKs we no longer need: the ones for [installedIds] (just installed),
+     * and anything older than an hour (abandoned or failed installs). TVs have little storage,
+     * and a few of these add up to hundreds of MB.
+     */
+    suspend fun cleanDownloads(installedIds: Collection<String> = emptyList()) = withContext(Dispatchers.IO) {
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return@withContext
+        val old = System.currentTimeMillis() - 60 * 60 * 1000L
+        dir.listFiles { f -> f.isFile && f.name.endsWith(".apk", ignoreCase = true) }?.forEach { f ->
+            if (f.name.removeSuffix(".apk") in installedIds || f.lastModified() < old) f.delete()
         }
     }
 

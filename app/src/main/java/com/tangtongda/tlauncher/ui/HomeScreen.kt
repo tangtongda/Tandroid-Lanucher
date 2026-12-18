@@ -60,6 +60,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -210,6 +211,14 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
     val openShelfInstalled by vm.openShelfInstalled.collectAsStateWithLifecycle()
     // Back from the system installer with Open Shelf now in the app list: open it.
     LaunchedEffect(openShelfPending, apps) { if (openShelfPending) vm.finishOpenShelf() }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.onResume()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val hdmiPrompt by vm.hdmiPrompt.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
     var showControl by remember { mutableStateOf(false) }
