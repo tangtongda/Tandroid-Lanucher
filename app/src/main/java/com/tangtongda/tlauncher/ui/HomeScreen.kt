@@ -666,12 +666,11 @@ fun HomeContent(
                         hero?.label.orEmpty()
                     },
                     subtitle = if (hero == Tile.SystemFolder) {
-                        "${brand.name} 预装的 ${folderApps.size} 个应用 · 按 OK 打开"
+                        "${brand.name} 预装的 ${folderApps.size} 个应用"
                     } else if (hero == Tile.WeatherTile && weather != null) {
                         listOfNotNull(
                             weather.description,
                             if (weather.high != null && weather.low != null) "${weather.low}° / ${weather.high}°" else null,
-                            "按 OK 查看详细预报",
                         ).joinToString(" · ")
                     } else {
                         heroBackdrop?.let { "${it.caption} · ${it.title}" }
@@ -1498,7 +1497,7 @@ private fun SystemFolderDialog(
                 }
                 Spacer(Modifier.height(18.dp))
             }
-            Text("长按可移到首页 · 按返回键关闭", color = TextSecondary.copy(alpha = 0.7f), fontSize = 12.sp)
+            Text("长按可移到首页", color = TextSecondary.copy(alpha = 0.7f), fontSize = 12.sp)
         }
     }
 }

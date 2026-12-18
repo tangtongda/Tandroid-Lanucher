@@ -11,6 +11,9 @@ import androidx.compose.ui.graphics.Color
 import com.tangtongda.tlauncher.R
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -505,7 +508,7 @@ class AppStoreRepository(private val context: Context) {
             .map { it.value to it.groupValues[1].split('.').map(String::toInt) }
             .distinctBy { it.first }
             .maxWithOrNull { a, b -> compareVersions(a.second, b.second) }
-            ?.first ?: error("没有找到 Kodi 安装包")
+            ?.first ?: error("没有找到安装包")
         val url = base + newest
         url to fetchShortHash("$url?sha256")
     }
@@ -547,7 +550,7 @@ class AppStoreRepository(private val context: Context) {
                     r.optJSONArray("assets")?.let { a -> (0 until a.length()).any { a.getJSONObject(it).optString("name").endsWith(".apk", true) } } == true
                 }
             }
-            ?: error("这个项目的发布里没有找到安装包")
+            ?: error("没有找到安装包")
         val assets = release.optJSONArray("assets") ?: error("没有找到安装包")
         val apks = (0 until assets.length()).map { assets.getJSONObject(it) }
             .filter { it.optString("name").endsWith(".apk", ignoreCase = true) }
@@ -558,7 +561,7 @@ class AppStoreRepository(private val context: Context) {
                     sha256 = it.optString("digest").takeIf { d -> d.startsWith("sha256:") }?.removePrefix("sha256:"),
                 )
             }
-        if (apks.isEmpty()) error("最新版本里没有 APK")
+        if (apks.isEmpty()) error("没有找到安装包")
         val pool = prefer?.let { re -> apks.filter { re.containsMatchIn(it.name) } }?.ifEmpty { null } ?: apks
         val pick = pickForDevice(pool)
         pick.url to pick.sha256
@@ -585,6 +588,36 @@ class AppStoreRepository(private val context: Context) {
             ?: apks.first()
     }
 
+    /**
+     * Which of [urls] answer right now, fastest first; the ones that don't are left out. Asks each
+     * for its first byte, all at once, so a dead GitHub proxy (or GitHub itself on a mainland
+     * network) costs a few seconds here instead of a 30 s stall in DownloadManager each. A single
+     * URL isn't probed. A proxy's HTML error page doesn't count as an answer.
+     */
+    suspend fun reachable(urls: List<String>): List<String> {
+        if (urls.size < 2) return urls
+        return coroutineScope {
+            urls.map { url ->
+                async(Dispatchers.IO) {
+                    val start = System.currentTimeMillis()
+                    val ok = runCatching {
+                        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                        try {
+                            conn.connectTimeout = 5_000
+                            conn.readTimeout = 5_000
+                            conn.setRequestProperty("User-Agent", "Tandroid-Launcher")
+                            conn.setRequestProperty("Range", "bytes=0-0")
+                            conn.responseCode in 200..299 && conn.contentType?.startsWith("text/html") != true
+                        } finally {
+                            conn.disconnect()
+                        }
+                    }.getOrDefault(false)
+                    if (ok) url to System.currentTimeMillis() - start else null
+                }
+            }.awaitAll().filterNotNull().sortedBy { it.second }.map { it.first }
+        }
+    }
+
     /** Download with the system DownloadManager into app-private storage, reporting 0..1 progress. */
     suspend fun download(
         app: CatalogApp,
@@ -592,7 +625,7 @@ class AppStoreRepository(private val context: Context) {
         firstByteTimeoutMs: Long = 30_000,
         onProgress: (progress: Float, bytes: Long) -> Unit,
     ): File = withContext(Dispatchers.IO) {
-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: error("没有可用的存储空间")
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: error("存储空间不可用")
         val file = File(dir, "${app.id}.apk").apply { delete() }
         val dm = context.getSystemService(DownloadManager::class.java)
         val id = dm.enqueue( // Kodi is ~80 MB, so this goes through DownloadManager rather than a plain GET
@@ -620,10 +653,15 @@ class AppStoreRepository(private val context: Context) {
                     }
                     when (status) {
                         DownloadManager.STATUS_SUCCESSFUL -> return@withContext file
-                        DownloadManager.STATUS_FAILED -> error("下载失败，请检查网络")
+                        DownloadManager.STATUS_FAILED -> error("下载失败")
                     }
                     val stalledFor = System.currentTimeMillis() - lastChange
-                    if (stalledFor > (if (done == 0L) firstByteTimeoutMs else 60_000)) error("下载超时，网络太慢或无法连接")
+                    // The system couldn't connect at all and parked the download for a retry
+                    // (blocked host, dead proxy…): don't sit out the 30 s, go to the next source.
+                    val refused = status == DownloadManager.STATUS_PAUSED && done == 0L &&
+                        c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)) == DownloadManager.PAUSED_WAITING_TO_RETRY
+                    if (refused && stalledFor > 4_000) error("连接失败")
+                    if (stalledFor > (if (done == 0L) firstByteTimeoutMs else 60_000)) error("下载超时")
                 }
                 delay(500)
             }
@@ -675,7 +713,7 @@ class AppStoreRepository(private val context: Context) {
 
     /** Copies the bundled APK out of our assets so the system installer can read it. */
     suspend fun extractBundled(app: CatalogApp): File = withContext(Dispatchers.IO) {
-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: error("没有可用的存储空间")
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: error("存储空间不可用")
         val file = File(dir, "${app.id}.apk")
         context.assets.open("store/${app.id}.apk").use { input -> file.outputStream().use { input.copyTo(it) } }
         file

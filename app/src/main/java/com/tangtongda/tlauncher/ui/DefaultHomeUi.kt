@@ -134,11 +134,10 @@ fun DefaultHomePrompt() {
                 Text("设为默认启动器", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(12.dp))
                 val body = if (tv) {
-                    "这台电视不能更换默认桌面，所以遥控器的主页键还会回到电视自带的桌面。\n\n" +
-                        "在「设置 → 无障碍」里打开「Tandroid Launcher 主页键」，按主页键就会回到这里。" +
-                        "它只检测前台是哪个应用，不读取屏幕内容。"
+                    "这台电视不能更换默认桌面。在「设置 → 无障碍」里打开「Tandroid Launcher 主页键」，" +
+                        "主页键才会回到这里。它只检测前台应用，不读取屏幕内容。"
                 } else {
-                    "把 Tandroid Launcher 设为默认主屏幕应用，按主页键就会回到这里。"
+                    "按主页键回到这里。"
                 }
                 Text(body, color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp, lineHeight = 22.sp)
                 Spacer(Modifier.height(22.dp))
