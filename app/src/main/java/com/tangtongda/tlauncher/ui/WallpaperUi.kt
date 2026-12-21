@@ -415,38 +415,24 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
                 }
             }
         }
-        // The row only opens the thumbnails; picking one applies it.
-        var showPresets by remember { mutableStateOf(mode == Wallpaper.Mode.Preset) }
+        // Closed until asked for: open, the fourteen thumbnails push the clock's rows far down.
+        var showPresets by remember { mutableStateOf(false) }
+        var showStyles by remember { mutableStateOf(false) }
         OptionRow(
             "预设壁纸",
-            "景深时钟",
+            if (mode == Wallpaper.Mode.Preset) currentPreset().name else "景深时钟",
             selected = mode == Wallpaper.Mode.Preset,
-        ) { showPresets = !showPresets }
-        if (mode != Wallpaper.Mode.App) {
-            OptionRow("显示时间", "", selected = null, toggle = Wallpaper.showClock) {
-                Wallpaper.setShowClock(context, !Wallpaper.showClock)
-            }
-            if (Wallpaper.showClock) {
-                val tints = Wallpaper.ClockTint.entries
-                OptionRow(
-                    "时间颜色", Wallpaper.clockTint.label, selected = null,
-                    trailing = { Box(Modifier.width(22.dp).height(22.dp).background(Wallpaper.clockTint.color, RoundedCornerShape(50))) },
-                ) {
-                    Wallpaper.setClockTint(context, tints[(tints.indexOf(Wallpaper.clockTint) + 1) % tints.size])
-                }
-                // OK steps to the next one; the row's own sample is the preview.
-                val styles = remember { Wallpaper.ClockStyle.entries.filter { it.supported } }
-                OptionRow(
-                    "时间样式", Wallpaper.clockStyle.label, selected = null,
-                    trailing = { ClockDigits("12:34", Wallpaper.clockStyle, Wallpaper.clockTint.color, 26.sp, null) },
-                ) {
-                    Wallpaper.setClockStyle(context, styles[(styles.indexOf(Wallpaper.clockStyle) + 1) % styles.size])
-                }
-                OptionRow("显示农历", "", selected = null, toggle = Wallpaper.showLunar) {
-                    Wallpaper.setShowLunar(context, !Wallpaper.showLunar)
-                }
+        ) {
+            // Not on a preset yet: switch to the last one and open the thumbnails. Already on: open / close them.
+            if (mode != Wallpaper.Mode.Preset) {
+                Wallpaper.setMode(context, Wallpaper.Mode.Preset)
+                onApplied()
+                showPresets = true
+            } else {
+                showPresets = !showPresets
             }
         }
+        // Right under their row, so OK visibly does something (they used to open below the clock rows).
         if (showPresets) {
             OptionRow("自动轮换", "", selected = null, toggle = Wallpaper.rotate) {
                 Wallpaper.setRotate(context, !Wallpaper.rotate)
@@ -471,6 +457,56 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f)) // odd count: keep the last card half width
+                }
+            }
+        }
+        if (mode != Wallpaper.Mode.App) {
+            // The clock is its own thing, whatever the background: a group of its own under a caption.
+            Text(
+                "时间", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 6.dp, top = 10.dp),
+            )
+            OptionRow("显示时间", "", selected = null, toggle = Wallpaper.showClock) {
+                Wallpaper.setShowClock(context, !Wallpaper.showClock)
+            }
+            if (Wallpaper.showClock) {
+                // One row for the clock's look; OK opens the colours and the styles right under it,
+                // each shown as it will look, and picking one applies it (no stepping through).
+                val tint = Wallpaper.clockTint
+                OptionRow(
+                    "时间样式", "${Wallpaper.clockStyle.label} · ${tint.label}", selected = null,
+                    trailing = { ClockDigits("12:34", Wallpaper.clockStyle, tint.color, 26.sp, null) },
+                ) { showStyles = !showStyles }
+                if (showStyles) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Wallpaper.ClockTint.entries.forEach { t ->
+                            GlassCard(RoundedCornerShape(12.dp), Modifier.weight(1f).height(40.dp), { Wallpaper.setClockTint(context, t) }, selected = t == tint) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.width(20.dp).height(20.dp).background(t.color, RoundedCornerShape(50)))
+                                }
+                            }
+                        }
+                    }
+                    val styles = remember { Wallpaper.ClockStyle.entries.filter { it.supported } }
+                    styles.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { st ->
+                                GlassCard(
+                                    RoundedCornerShape(12.dp), Modifier.weight(1f).height(66.dp),
+                                    { Wallpaper.setClockStyle(context, st) }, selected = st == Wallpaper.clockStyle,
+                                ) {
+                                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                        ClockDigits("12:34", st, tint.color, 22.sp, null)
+                                        Text(st.label, fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                                    }
+                                }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+                OptionRow("显示农历", "", selected = null, toggle = Wallpaper.showLunar) {
+                    Wallpaper.setShowLunar(context, !Wallpaper.showLunar)
                 }
             }
         }
