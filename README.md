@@ -1,8 +1,8 @@
 # Tandroid Launcher
 
-一个基于 **Jetpack Compose for TV** 的 Android TV / Google TV 桌面，界面参考 Apple TV。支持 Android 8.0 及以上的电视和盒子，主要测试设备是 Sony A80J（Google TV，Android 10）。
+一款从零原创的 Android TV / Google TV 桌面，界面风格参考 Apple TV。支持 Android 8.0 及以上的电视和盒子，主要测试设备是 Sony A80J（Google TV，Android 10）。
 
-免费、开源，没有广告，不收集个人数据。
+免费、开源，没有广告，不收集个人数据。使用 Kotlin 和 Google 的 Jetpack Compose for TV 界面框架开发。
 
 ## 下载安装
 
