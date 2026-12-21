@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
@@ -200,7 +201,11 @@ private fun rememberResBitmap(res: Int, half: Boolean): ImageBitmap? {
  * moves by a couple of dp every minute (within ±8 dp), so it doesn't burn into an OLED panel.
  */
 @Composable
-private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra: String? = null, dateExtra: String? = null) {
+private fun BigClock(cx: Float, cy: Float, presetColor: Color, shadow: Boolean, extra: String? = null, dateExtra: String? = null) {
+    // 时间颜色 wins over the preset's own colour (all presets are white today).
+    val tint = Wallpaper.clockTint
+    val color = if (tint == Wallpaper.ClockTint.White) presetColor else tint.color
+    val lunar = Wallpaper.showLunar
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -218,7 +223,9 @@ private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra:
             content = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        now.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)) + (dateExtra?.let { " · $it" } ?: ""),
+                        now.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)) +
+                            (if (lunar) " · " + remember(now.toLocalDate()) { Wallpaper.lunarDate(now.toLocalDate()) } else "") +
+                            (dateExtra?.let { " · $it" } ?: ""),
                         style = TextStyle(color = color.copy(alpha = 0.9f), fontSize = dateSize, fontWeight = FontWeight.SemiBold, shadow = shadowStyle),
                     )
                     ClockDigits(now.format(DateTimeFormatter.ofPattern("HH:mm")), Wallpaper.clockStyle, color.copy(alpha = 0.92f), digits, shadowStyle)
@@ -313,7 +320,7 @@ private fun ClockDigits(text: String, style: Wallpaper.ClockStyle, color: Color,
             this.style = android.graphics.Paint.Style.STROKE
             strokeWidth = line
             strokeJoin = android.graphics.Paint.Join.ROUND
-            this.color = android.graphics.Color.argb((color.alpha * 255).toInt(), 255, 255, 255)
+            this.color = color.toArgb()
         }
     }
     androidx.compose.foundation.Canvas(with(density) { Modifier.width(width.toDp()).height(px.toDp()) }) {
@@ -420,13 +427,23 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
                 Wallpaper.setShowClock(context, !Wallpaper.showClock)
             }
             if (Wallpaper.showClock) {
+                val tints = Wallpaper.ClockTint.entries
+                OptionRow(
+                    "时间颜色", Wallpaper.clockTint.label, selected = null,
+                    trailing = { Box(Modifier.width(22.dp).height(22.dp).background(Wallpaper.clockTint.color, RoundedCornerShape(50))) },
+                ) {
+                    Wallpaper.setClockTint(context, tints[(tints.indexOf(Wallpaper.clockTint) + 1) % tints.size])
+                }
                 // OK steps to the next one; the row's own sample is the preview.
                 val styles = remember { Wallpaper.ClockStyle.entries.filter { it.supported } }
                 OptionRow(
                     "时间样式", Wallpaper.clockStyle.label, selected = null,
-                    trailing = { ClockDigits("12:34", Wallpaper.clockStyle, Color.White, 26.sp, null) },
+                    trailing = { ClockDigits("12:34", Wallpaper.clockStyle, Wallpaper.clockTint.color, 26.sp, null) },
                 ) {
                     Wallpaper.setClockStyle(context, styles[(styles.indexOf(Wallpaper.clockStyle) + 1) % styles.size])
+                }
+                OptionRow("显示农历", "", selected = null, toggle = Wallpaper.showLunar) {
+                    Wallpaper.setShowLunar(context, !Wallpaper.showLunar)
                 }
             }
         }
