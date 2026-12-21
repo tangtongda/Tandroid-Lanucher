@@ -788,8 +788,9 @@ fun HomeContent(
                 onSettings = onSettings,
                 onControlCenter = onControlCenter,
                 now = now,
-                // The big wallpaper clock is on screen (首页, a mode that has it, 显示时间 on): no second clock up here.
-                showTime = !(tab == HomeTab.Home && Wallpaper.mode != Wallpaper.Mode.App && Wallpaper.showClock),
+                // 显示时间 on (in a mode with the big clock): no small clock up here on any page, so
+                // switching between Home and 应用 / 媒体 doesn't make it pop in and out.
+                showTime = !(Wallpaper.mode != Wallpaper.Mode.App && Wallpaper.showClock),
             )
         }
 
