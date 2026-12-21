@@ -4,6 +4,7 @@ package com.tangtongda.tlauncher.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -407,7 +408,10 @@ private val pickableCities: List<String?> = listOf(
     "无锡", "宁波", "大连", "南宁", "贵阳", "香港", "澳门", "台北",
 )
 
-/** Full-screen detail: now, the next 12 hours, the next 7 days. Back closes it. */
+/**
+ * Full-screen detail in the control centre's glass: now on the left (big thin temperature, three
+ * figures), the next 12 hours and the next 7 days on the right. Back closes it.
+ */
 @Composable
 fun WeatherDetailDialog(
     weather: Weather?,
@@ -419,103 +423,209 @@ fun WeatherDetailDialog(
     val cityButton = remember { FocusRequester() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize()) {
-        WeatherScene(weather)
-        // The only focusable thing on this screen: focus it so OK opens the city list.
-        PillButton(
-            text = "${city ?: "自动定位"} · 切换城市",
-            locateIcon = true,
-            onClick = { picking = true },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(horizontal = 48.dp, vertical = 32.dp)
-                .zIndex(1f) // above the forecast content, which is composed after it
-                .focusRequester(cityButton),
-        )
-        LaunchedEffect(picking) { if (!picking) runCatching { cityButton.requestFocus() } }
-        if (picking) {
-            CityPicker(
-                current = city,
-                onPick = {
-                    picking = false
-                    onPickCity(it)
-                },
-                onClose = { picking = false },
+            WeatherScene(weather)
+            // The sky is the backdrop, not the subject: calmed down so glass and white text read on any weather.
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
+            // The only focusable thing on this screen: focus it so OK opens the city list.
+            PillButton(
+                text = city ?: "自动定位",
+                locateIcon = true,
+                onClick = { picking = true },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(horizontal = 48.dp, vertical = 30.dp)
+                    .zIndex(1f) // above the forecast content, which is composed after it
+                    .focusRequester(cityButton),
             )
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 48.dp, vertical = 32.dp),
-        ) {
+            LaunchedEffect(picking) { if (!picking) runCatching { cityButton.requestFocus() } }
+            if (picking) {
+                CityPicker(
+                    current = city,
+                    onPick = {
+                        picking = false
+                        onPickCity(it)
+                    },
+                    onClose = { picking = false },
+                )
+            }
             if (weather == null) {
                 Text("正在获取天气…", color = Color.White, fontSize = 20.sp, modifier = Modifier.align(Alignment.Center))
                 return@Box
             }
-            Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp)) {
                 // Now
-                Text(weather.city.ifBlank { "当前位置" }, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(weather.emoji, fontSize = 52.sp)
-                    Spacer(Modifier.width(12.dp))
-                    Text("${weather.temperature}°", color = Color.White, fontSize = 72.sp, fontWeight = FontWeight.Light)
-                    Spacer(Modifier.width(20.dp))
-                    Column {
-                        Text(weather.description, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                        if (weather.high != null && weather.low != null) {
-                            Text("最高 ${weather.high}°  最低 ${weather.low}°", color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp)
-                        }
-                        Text(
-                            listOfNotNull(
-                                weather.feelsLike?.let { "体感 $it°" },
-                                weather.humidity?.let { "湿度 $it%" },
-                                weather.windKmh?.let { "风速 $it km/h" },
-                            ).joinToString("  ·  "),
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 15.sp,
-                        )
+                Column(Modifier.width(300.dp).fillMaxSize()) {
+                    Text(weather.city.ifBlank { "当前位置" }, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(26.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${weather.temperature}°", color = Color.White, fontSize = 112.sp, lineHeight = 112.sp, fontWeight = FontWeight.Thin)
+                        Spacer(Modifier.width(10.dp))
+                        WeatherGlyph(weather.emoji, 60.dp)
                     }
+                    Text(weather.description, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                    if (weather.high != null && weather.low != null) {
+                        Spacer(Modifier.height(2.dp))
+                        Text("${weather.low}° / ${weather.high}°", color = Color.White.copy(alpha = 0.75f), fontSize = 17.sp)
+                    }
+                    Spacer(Modifier.height(26.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        weather.feelsLike?.let { Figure("体感", "$it°", Modifier.weight(1f)) }
+                        weather.humidity?.let { Figure("湿度", "$it%", Modifier.weight(1f)) }
+                        weather.windKmh?.let { Figure("风速", "$it", Modifier.weight(1f), unit = "km/h") }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(weather.source, color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp)
                 }
-                Spacer(Modifier.height(20.dp))
-
-                // Next 12 hours (Open-Meteo only; the CMA fallback has no hourly data)
-                if (weather.hourly.isNotEmpty()) Panel("逐小时预报") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        weather.hourly.forEach { h ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(h.time, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
-                                Text(h.emoji, fontSize = 20.sp, modifier = Modifier.padding(vertical = 4.dp))
-                                Text("${h.temperature}°", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(28.dp))
+                Column(Modifier.weight(1f).padding(top = 58.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // Next 12 hours (Open-Meteo only; the CMA fallback has no hourly data)
+                    if (weather.hourly.isNotEmpty()) Panel {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            weather.hourly.forEach { h ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    // Fixed box: "现在" (CJK) and "11:00" (digits) sit on different baselines otherwise.
+                                    Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) {
+                                        Text(h.time, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 12.sp)
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    WeatherGlyph(h.emoji, 22.dp)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("${h.temperature}°", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }
-                }
-                if (weather.hourly.isNotEmpty()) Spacer(Modifier.height(14.dp))
-
-                // Next 7 days
-                Panel("7 天预报") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        weather.daily.forEach { d ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(d.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(d.emoji, fontSize = 22.sp, modifier = Modifier.padding(vertical = 4.dp))
-                                Text("${d.high}°", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text("${d.low}°", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
-                                d.rainChance?.takeIf { it > 0 }?.let {
-                                    Text("💧$it%", color = Color(0xFFBFE3FF), fontSize = 11.sp)
+                    // Next 7 days: one row each, low — range bar — high on a scale shared by the week.
+                    if (weather.daily.isNotEmpty()) Panel {
+                        val min = weather.daily.minOf { it.low }
+                        val max = weather.daily.maxOf { it.high }.coerceAtLeast(min + 1)
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            weather.daily.forEach { d ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(d.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(52.dp))
+                                    WeatherGlyph(d.emoji, 22.dp)
+                                    Text(
+                                        d.rainChance?.takeIf { it > 0 }?.let { "$it%" }.orEmpty(),
+                                        color = Color(0xFF9FD4FF), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(start = 8.dp).width(40.dp),
+                                    )
+                                    Text(
+                                        "${d.low}°", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(38.dp),
+                                    )
+                                    RangeBar(
+                                        from = (d.low - min).toFloat() / (max - min), to = (d.high - min).toFloat() / (max - min),
+                                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                    )
+                                    Text("${d.high}°", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(34.dp))
                                 }
                             }
                         }
                     }
                 }
-
-                Spacer(Modifier.weight(1f))
-                Row(Modifier.fillMaxWidth()) {
-                    Text("按返回键关闭", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text(weather.source, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
-                }
             }
         }
+    }
+}
+
+// Same glass as the control centre's tiles: translucent white, hairline edge, white edge on focus.
+private val GlassFill = Color(0x38FFFFFF)
+private val GlassFocused = Color(0x66FFFFFF)
+private val GlassEdge = Color.White.copy(alpha = 0.18f)
+
+/** A day's low-to-high span on the week's scale ([from], [to] in 0..1). */
+@Composable
+private fun RangeBar(from: Float, to: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier.height(5.dp)) {
+        val r = CornerRadius(size.height / 2)
+        drawRoundRect(Color.White.copy(alpha = 0.18f), cornerRadius = r)
+        val x0 = size.width * from.coerceIn(0f, 1f)
+        val x1 = (size.width * to.coerceIn(0f, 1f)).coerceAtLeast(x0 + size.height)
+        drawRoundRect(Color.White, topLeft = Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(x1 - x0, size.height), cornerRadius = r)
+    }
+}
+
+/** One of the three figures under the temperature: small label, value, optional unit. */
+@Composable
+private fun Figure(label: String, value: String, modifier: Modifier = Modifier, unit: String? = null) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .background(GlassFill, shape)
+            .border(1.dp, GlassEdge, shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(label, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            if (unit != null) Text(unit, color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp, modifier = Modifier.padding(start = 3.dp, bottom = 3.dp))
+        }
+    }
+}
+
+/**
+ * White glyphs for the weather kinds, drawn (the emoji from the data layer picks one): the rest
+ * of the launcher uses white glyph icons, and colour emoji looked pasted on.
+ */
+@Composable
+private fun WeatherGlyph(emoji: String, size: androidx.compose.ui.unit.Dp) {
+    Canvas(Modifier.size(size)) {
+        val s = this.size.minDimension
+        val white = Color.White
+        val stroke = s * 0.085f
+        fun cloud(cx: Float, cy: Float, k: Float, color: Color = white) {
+            drawCircle(color, s * 0.16f * k, Offset(cx - s * 0.17f * k, cy + s * 0.04f * k))
+            drawCircle(color, s * 0.22f * k, Offset(cx + s * 0.02f * k, cy - s * 0.07f * k))
+            drawCircle(color, s * 0.15f * k, Offset(cx + s * 0.22f * k, cy + s * 0.05f * k))
+            drawRoundRect(
+                color, topLeft = Offset(cx - s * 0.33f * k, cy + s * 0.02f * k),
+                size = androidx.compose.ui.geometry.Size(s * 0.70f * k, s * 0.18f * k), cornerRadius = CornerRadius(s * 0.09f * k),
+            )
+        }
+        fun sun(cx: Float, cy: Float, r: Float) {
+            drawCircle(white, r, Offset(cx, cy))
+            for (i in 0 until 8) {
+                val a = Math.toRadians(i * 45.0)
+                val c = kotlin.math.cos(a).toFloat(); val sn = kotlin.math.sin(a).toFloat()
+                drawLine(white, Offset(cx + c * r * 1.45f, cy + sn * r * 1.45f), Offset(cx + c * r * 1.95f, cy + sn * r * 1.95f), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+        }
+        fun drops(n: Int, long: Boolean) {
+            for (i in 0 until n) {
+                val x = s * (0.5f + (i - (n - 1) / 2f) * 0.2f)
+                drawLine(white, Offset(x + s * 0.03f, s * 0.70f), Offset(x - s * 0.03f, s * (if (long) 0.90f else 0.82f)), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+        }
+        when {
+            emoji.startsWith("☀") -> sun(s / 2, s / 2, s * 0.21f)
+            emoji.startsWith("🌙") -> {
+                val moon = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(s * 0.5f, s * 0.5f), s * 0.36f)) }
+                val bite = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(s * 0.66f, s * 0.38f), s * 0.31f)) }
+                drawPath(Path.combine(PathOperation.Difference, moon, bite), white)
+            }
+            emoji.startsWith("⛅") -> {
+                sun(s * 0.66f, s * 0.34f, s * 0.13f)
+                cloud(s * 0.44f, s * 0.62f, 0.9f)
+            }
+            emoji.startsWith("🌫") -> for (i in 0 until 3) {
+                val y = s * (0.34f + i * 0.17f)
+                drawLine(white, Offset(s * (0.16f + i * 0.05f), y), Offset(s * (0.84f - (2 - i) * 0.05f), y), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+            emoji.startsWith("🌦") -> { cloud(s * 0.5f, s * 0.40f, 0.95f); drops(2, false) }
+            emoji.startsWith("🌧") -> { cloud(s * 0.5f, s * 0.40f, 0.95f); drops(3, true) }
+            emoji.startsWith("❄") -> {
+                cloud(s * 0.5f, s * 0.40f, 0.95f)
+                for (i in 0 until 3) drawCircle(white, s * 0.05f, Offset(s * (0.3f + i * 0.2f), s * (0.78f + (i % 2) * 0.08f)))
+            }
+            emoji.startsWith("⛈") -> {
+                cloud(s * 0.5f, s * 0.38f, 0.95f)
+                val bolt = Path().apply {
+                    moveTo(s * 0.54f, s * 0.62f); lineTo(s * 0.40f, s * 0.80f); lineTo(s * 0.50f, s * 0.80f)
+                    lineTo(s * 0.44f, s * 0.97f); lineTo(s * 0.62f, s * 0.74f); lineTo(s * 0.52f, s * 0.74f); close()
+                }
+                drawPath(bolt, white)
+            }
+            else -> cloud(s * 0.5f, s * 0.5f, 1.05f)
         }
     }
 }
@@ -528,20 +638,25 @@ private fun PillButton(
     selected: Boolean = false,
     locateIcon: Boolean = false,
 ) {
+    val shape = RoundedCornerShape(50)
     Surface(
         onClick = onClick,
         modifier = modifier.touchClickable(onClick = onClick),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        border = ClickableSurfaceDefaults.border(
+            border = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(1.dp, GlassEdge), shape = shape),
+            focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(2.dp, Color.White.copy(alpha = 0.95f)), shape = shape),
+        ),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.16f),
+            containerColor = GlassFill,
             contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
+            focusedContainerColor = GlassFocused,
+            focusedContentColor = Color.White,
         ),
     ) {
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (locateIcon) {
@@ -552,7 +667,17 @@ private fun PillButton(
                 )
                 Spacer(Modifier.width(6.dp))
             }
-            Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (selected) {
+                // The chosen city: blue disc, white check (the launcher's "selected" mark).
+                Spacer(Modifier.width(8.dp))
+                Canvas(Modifier.size(16.dp)) {
+                    val w = size.minDimension
+                    drawCircle(Color(0xFF0A84FF), w / 2)
+                    val check = Path().apply { moveTo(w * 0.28f, w * 0.52f); lineTo(w * 0.44f, w * 0.67f); lineTo(w * 0.73f, w * 0.36f) }
+                    drawPath(check, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.13f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                }
+            }
         }
     }
 }
@@ -567,11 +692,11 @@ private fun CityPicker(current: String?, onPick: (String?) -> Unit, onClose: () 
         Modifier
             .zIndex(2f)
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f))
+            .background(Color.Black.copy(alpha = 0.86f))
             .padding(horizontal = 64.dp, vertical = 40.dp),
     ) {
         Column {
-            Text("选择城市", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text("城市", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(18.dp))
             pickableCities.chunked(8).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -587,22 +712,18 @@ private fun CityPicker(current: String?, onPick: (String?) -> Unit, onClose: () 
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(8.dp))
-            Text("自动定位按网络 IP 判断城市，可能不准；选好后会记住", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
         }
     }
 }
 
 @Composable
-private fun Panel(title: String, content: @Composable () -> Unit) {
+private fun Panel(content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        Text(title, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(8.dp))
-        content()
-    }
+            .background(GlassFill, shape)
+            .border(1.dp, GlassEdge, shape)
+            .padding(horizontal = 22.dp, vertical = 16.dp),
+    ) { content() }
 }

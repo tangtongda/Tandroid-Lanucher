@@ -72,11 +72,11 @@ object Wallpaper {
         // (the clock stays in front of the buildings).
         Preset("shibuya", "涩谷", R.drawable.bg_preset10, R.drawable.bg_preset10_fg, R.drawable.bg_preset10_thumb, 0.5f, 0.22f, Color.White, clockShadow = true),
         // Recovered from pictures pasted into the chat (2000 px wide). Soft cut-outs from tools/cut_matte.swift
-        // (alpha follows brightness against the sky); 霓虹 has none, its sky is narrower than the clock.
+        // (alpha follows brightness against the sky). Osaka replaced 霓虹 in 0.12.3 (same asset number).
         Preset("tokyo_tower", "东京塔", R.drawable.bg_preset11, R.drawable.bg_preset11_fg, R.drawable.bg_preset11_thumb, 0.47f, 0.26f, Color.White, clockShadow = false),
         Preset("ice", "冰谷", R.drawable.bg_preset12, R.drawable.bg_preset12_fg, R.drawable.bg_preset12_thumb, 0.5f, 0.31f, Color.White, clockShadow = false),
         Preset("vernazza", "小镇", R.drawable.bg_preset13, R.drawable.bg_preset13_fg, R.drawable.bg_preset13_thumb, 0.56f, 0.24f, Color.White, clockShadow = true),
-        Preset("neon", "霓虹", R.drawable.bg_preset14, R.drawable.bg_preset10_fg, R.drawable.bg_preset14_thumb, 0.5f, 0.29f, Color.White, clockShadow = true),
+        Preset("osaka", "Osaka", R.drawable.bg_preset14, R.drawable.bg_preset14_fg, R.drawable.bg_preset14_thumb, 0.55f, 0.30f, Color.White, clockShadow = true),
     )
 
     var mode by mutableStateOf(Mode.App)
