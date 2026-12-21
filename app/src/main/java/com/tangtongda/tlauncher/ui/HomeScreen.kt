@@ -127,6 +127,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.tangtongda.tlauncher.R
 import com.tangtongda.tlauncher.data.AppInfo
+import com.tangtongda.tlauncher.data.Wallpaper
 import com.tangtongda.tlauncher.data.CatalogApp
 import com.tangtongda.tlauncher.data.TvBrand
 import com.tangtongda.tlauncher.data.StoreState
@@ -787,6 +788,9 @@ fun HomeContent(
                 onSettings = onSettings,
                 onControlCenter = onControlCenter,
                 now = now,
+                // 显示时间 on (in a mode with the big clock): no small clock up here on any page, so
+                // switching between Home and 应用 / 媒体 doesn't make it pop in and out.
+                showTime = !(Wallpaper.mode != Wallpaper.Mode.App && Wallpaper.showClock),
             )
         }
 
@@ -1129,6 +1133,7 @@ private fun NavBar(
     onSettings: () -> Unit,
     now: LocalDateTime?,
     onControlCenter: () -> Unit = {},
+    showTime: Boolean = true,
 ) {
     var time by remember { mutableStateOf(now ?: LocalDateTime.now()) }
     if (now == null) {
@@ -1166,15 +1171,22 @@ private fun NavBar(
         }
 
         Spacer(Modifier.weight(1f))
+        // Status only, not a button: there while a VPN carries the traffic, gone when it's off.
+        if (rememberVpnActive()) {
+            VpnBadge()
+            Spacer(Modifier.width(12.dp))
+        }
         // Settings (Tandroid's and the TV's) live inside the control centre.
         NavIcon(R.drawable.ic_nav_control, "控制中心", toGrid, onControlCenter)
-        Spacer(Modifier.width(16.dp))
-        Text(
-            time.format(DateTimeFormatter.ofPattern("HH:mm")),
-            color = TextPrimary,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        if (showTime) {
+            Spacer(Modifier.width(16.dp))
+            Text(
+                time.format(DateTimeFormatter.ofPattern("HH:mm")),
+                color = TextPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
@@ -1210,6 +1222,70 @@ private fun NavTab(text: String, modifier: Modifier, selected: Boolean, onFocuse
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+    }
+}
+
+/**
+ * True while any VPN is up on the TV (FlClash, v2rayNG…). Not "is our own traffic on it": those apps
+ * often route only the apps picked in their settings, and the launcher may not be one of them, but
+ * the badge should still say the VPN is on.
+ */
+@Composable
+private fun rememberVpnActive(): Boolean {
+    val context = LocalContext.current
+    val cm = remember { context.getSystemService(android.net.ConnectivityManager::class.java) }
+    var active by remember { mutableStateOf(false) }
+    DisposableEffect(cm) {
+        val vpns = java.util.Collections.synchronizedSet(mutableSetOf<android.net.Network>())
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                vpns += network
+                active = true
+            }
+            override fun onLost(network: android.net.Network) {
+                vpns -= network
+                active = vpns.isNotEmpty()
+            }
+        }
+        val request = android.net.NetworkRequest.Builder()
+            .addTransportType(android.net.NetworkCapabilities.TRANSPORT_VPN)
+            .removeCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        runCatching { cm?.registerNetworkCallback(request, callback) }
+        onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
+    }
+    return active
+}
+
+/**
+ * VPN on: a rocket (Icons8 "火箭发射", picked by the owner) in the same glass disc as the control-centre
+ * button next to it, tinted white like the other nav glyphs. Status only, not focusable.
+ */
+@Composable
+private fun VpnBadge() {
+    Box(Modifier.size(40.dp)) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(Color.Black.copy(alpha = 0.28f), CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_nav_vpn),
+                contentDescription = "VPN 已连接",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        // Green dot = connected (the owner found the rocket alone hard to read as "on").
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 3.dp, end = 3.dp)
+                .size(7.dp)
+                .background(Color(0xFF34C759), CircleShape),
         )
     }
 }
