@@ -30,9 +30,14 @@ object Wallpaper {
      * [family] is a system font family, for the styles that need one: TV ROMs don't all ship
      * them, and a missing one would just look like 粗体, so those styles are not offered there.
      */
-    enum class ClockStyle(val label: String, val family: String? = null) {
+    /** [family] = a system font family (may be missing on a TV); [font] = a bundled digits-only font. */
+    enum class ClockStyle(val label: String, val family: String? = null, val font: Int? = null) {
         Bold("粗体"), Thin("纤细"), Black("特粗"), Outline("双线"),
-        Serif("衬线", "serif"), Condensed("窄体", "sans-serif-condensed"), Mono("等宽", "monospace"), Casual("手写", "casual");
+        Serif("衬线", "serif"), Slab("方衬", font = com.tangtongda.tlauncher.R.font.clock_slab),
+        Condensed("窄体", "sans-serif-condensed"),
+        Stencil("模板", font = com.tangtongda.tlauncher.R.font.clock_stencil),
+        Tech("科技", font = com.tangtongda.tlauncher.R.font.clock_tech),
+        Mono("等宽", "monospace");
 
         val supported: Boolean by lazy {
             family == null || android.graphics.Typeface.create(family, android.graphics.Typeface.NORMAL) != android.graphics.Typeface.DEFAULT
@@ -87,8 +92,10 @@ object Wallpaper {
         private set
     var clockStyle by mutableStateOf(ClockStyle.Bold)
         private set
-    /** 预设壁纸: a different preset every hour (kinder to OLED panels than one picture all day). */
+    /** 预设壁纸: a different preset every [rotateMinutes] (kinder to OLED panels than one picture all day). */
     var rotate by mutableStateOf(false)
+        private set
+    var rotateMinutes by mutableIntStateOf(60)
         private set
     /** Bumped when the custom picture changes, so the UI reloads it. */
     var customVersion by mutableIntStateOf(0)
@@ -96,11 +103,13 @@ object Wallpaper {
 
     val preset: Preset get() = presets.firstOrNull { it.id == presetId } ?: presets.first()
 
-    const val ROTATE_MS = 60 * 60 * 1000L
+    /** The intervals 轮换间隔 steps through, in minutes. */
+    val rotateSteps = listOf(5, 10, 15, 30, 60)
+    val rotateMs: Long get() = rotateMinutes * 60_000L
 
-    /** The preset on screen at [now]: the chosen one, or this hour's when [rotate] is on. */
+    /** The preset on screen at [now]: the chosen one, or this interval's when [rotate] is on. */
     fun presetAt(now: Long = System.currentTimeMillis()): Preset =
-        if (rotate) presets[((now / ROTATE_MS) % presets.size).toInt()] else preset
+        if (rotate) presets[((now / rotateMs) % presets.size).toInt()] else preset
 
     private const val PREFS = "wallpaper"
 
@@ -110,6 +119,7 @@ object Wallpaper {
         presetId = p.getString("preset", presetId) ?: presetId
         showClock = p.getBoolean("clock", true)
         rotate = p.getBoolean("rotate", false)
+        rotateMinutes = p.getInt("rotateMinutes", 60).takeIf { it in rotateSteps } ?: 60
         clockStyle = ClockStyle.entries.firstOrNull { it.name == p.getString("clockStyle", null) && it.supported } ?: ClockStyle.Bold
         if (mode == Mode.Custom && !customFile(context).exists()) mode = Mode.App
     }
@@ -142,6 +152,11 @@ object Wallpaper {
         save(context)
     }
 
+    fun setRotateMinutes(context: Context, value: Int) {
+        rotateMinutes = value
+        save(context)
+    }
+
     fun setShowClock(context: Context, value: Boolean) {
         showClock = value
         save(context)
@@ -150,7 +165,7 @@ object Wallpaper {
     private fun save(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("mode", mode.name).putString("preset", presetId).putBoolean("clock", showClock)
-            .putBoolean("rotate", rotate).putString("clockStyle", clockStyle.name).apply()
+            .putBoolean("rotate", rotate).putInt("rotateMinutes", rotateMinutes).putString("clockStyle", clockStyle.name).apply()
     }
 
     /**

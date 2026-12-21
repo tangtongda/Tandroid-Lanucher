@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.geometry.Offset
@@ -148,14 +149,15 @@ fun WallpaperLayer(modifier: Modifier = Modifier, clock: Boolean = true, weather
 /** "小雨 7°" for the clock's date line. */
 private fun com.tangtongda.tlauncher.data.Weather?.brief(): String? = this?.let { "${it.description} ${it.temperature}°" }
 
-/** The preset to show now; with 自动轮换 on it changes on the hour. */
+/** The preset to show now; with 自动轮换 on it changes on each multiple of the interval (:00, :05…). */
 @Composable
 private fun currentPreset(): Wallpaper.Preset {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     val rotate = Wallpaper.rotate
-    LaunchedEffect(rotate) {
+    val every = Wallpaper.rotateMs
+    LaunchedEffect(rotate, every) {
         while (rotate) {
-            delay(Wallpaper.ROTATE_MS - System.currentTimeMillis() % Wallpaper.ROTATE_MS + 500)
+            delay(every - System.currentTimeMillis() % every + 500)
             now = System.currentTimeMillis()
         }
     }
@@ -248,15 +250,15 @@ private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra:
 /** The digits' text style for a [Wallpaper.ClockStyle]; also used, small, for the sample in the panel. */
 private fun clockDigits(style: Wallpaper.ClockStyle, color: Color, size: androidx.compose.ui.unit.TextUnit, shadow: Shadow?): TextStyle {
     val base = TextStyle(color = color, fontSize = size, lineHeight = size, shadow = shadow, fontWeight = FontWeight.Bold)
+    // Bundled fonts hold one weight each; naming it as Bold keeps Compose from faking a bolder one.
+    style.font?.let {
+        return base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(it, FontWeight.Bold)))
+    }
+    style.family?.let { return base.copy(fontFamily = systemFamily(it)) }
     return when (style) {
-        Wallpaper.ClockStyle.Bold -> base
         Wallpaper.ClockStyle.Thin -> base.copy(fontWeight = FontWeight.Thin)
         Wallpaper.ClockStyle.Black -> base.copy(fontWeight = FontWeight.Black)
-        Wallpaper.ClockStyle.Outline -> base // drawn by ClockDigits, not as plain text
-        Wallpaper.ClockStyle.Serif -> base.copy(fontFamily = systemFamily("serif"))
-        Wallpaper.ClockStyle.Condensed -> base.copy(fontFamily = systemFamily("sans-serif-condensed"))
-        Wallpaper.ClockStyle.Mono -> base.copy(fontFamily = systemFamily("monospace"))
-        Wallpaper.ClockStyle.Casual -> base.copy(fontFamily = systemFamily("casual"))
+        else -> base // Bold; 双线 is drawn by ClockDigits, not as plain text
     }
 }
 
@@ -269,6 +271,22 @@ private fun clockDigits(style: Wallpaper.ClockStyle, color: Color, size: android
 @Composable
 private fun ClockDigits(text: String, style: Wallpaper.ClockStyle, color: Color, size: androidx.compose.ui.unit.TextUnit, shadow: Shadow?) {
     val textStyle = clockDigits(style, color, size, shadow)
+    if (style.font != null) {
+        // A bundled font has its own line box (Saira Stencil: 1.58 em against Roboto's 1.17), which pushed
+        // the date line up into the nav bar, and a line height on the style didn't change it. So the text
+        // sits in a box of Roboto's height with its baseline where Roboto's is: presets keep their layout.
+        Text(
+            text, style = textStyle, maxLines = 1,
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                val em = size.toPx()
+                layout(placeable.width, (em * 1.172f).toInt()) {
+                    placeable.place(0, (em * 0.928f).toInt() - placeable[androidx.compose.ui.layout.FirstBaseline])
+                }
+            },
+        )
+        return
+    }
     if (style != Wallpaper.ClockStyle.Outline) {
         Text(text, style = textStyle)
         return
@@ -413,9 +431,17 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
             }
         }
         if (showPresets) {
-            OptionRow("自动轮换", "每小时换一张", selected = null, toggle = Wallpaper.rotate) {
+            OptionRow("自动轮换", "", selected = null, toggle = Wallpaper.rotate) {
                 Wallpaper.setRotate(context, !Wallpaper.rotate)
                 onApplied()
+            }
+            if (Wallpaper.rotate) {
+                // OK steps to the next interval, like 时间样式.
+                val steps = Wallpaper.rotateSteps
+                val minutes = Wallpaper.rotateMinutes
+                OptionRow("轮换间隔", if (minutes == 60) "1 小时" else "$minutes 分钟", selected = null) {
+                    Wallpaper.setRotateMinutes(context, steps[(steps.indexOf(minutes) + 1) % steps.size])
+                }
             }
             val current = if (mode == Wallpaper.Mode.Preset) currentPreset().id else null
             // Two per row; the chosen one is outlined.

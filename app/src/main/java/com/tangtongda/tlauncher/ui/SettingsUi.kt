@@ -301,7 +301,7 @@ private fun DisclaimerPage() {
         "「Open Shelf」是 wingedpanther 开发的开源电视应用商店（GPL-3.0），从作者的 GitHub 发布页下载安装；" +
             "其中的应用由 Open Shelf 提供，与本项目无关。",
         "界面中出现的电视品牌、游戏主机、应用名称和图标是其各自所有者的商标，仅用于识别，与本项目无关联、未获背书。",
-        "图标来自 Icons8（icons8.com）。天气数据来自中国气象局和 Open-Meteo；影视背景图和信息来自 TMDB。" +
+        "图标来自 Icons8（icons8.com）。时间样式中的 Saira Stencil One、Orbitron 字体按 SIL OFL 1.1 使用，Roboto Slab 按 Apache 2.0 使用。天气数据来自中国气象局和 Open-Meteo；影视背景图和信息来自 TMDB。" +
             "This product uses the TMDB API but is not endorsed or certified by TMDB.",
         "「主页键」无障碍服务只用于检测当前在前台的应用，以便按主页键时回到本桌面；不读取屏幕内容、不记录按键、不上传任何数据。",
         "本应用只联网获取天气、背景图和版本更新信息，不收集、不上传个人数据。",

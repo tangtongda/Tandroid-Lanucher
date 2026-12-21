@@ -347,16 +347,25 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Catalog apps that aren't installed yet (BBLL disappears from the list once it is). */
-    val catalog: StateFlow<List<CatalogApp>> = apps
+    /** The market's apps. Installed ones stay in the list (see [catalogInstalled]): OK opens them. */
+    val catalog: List<CatalogApp> = appCatalog.filter { it.source !is StoreSource.PlayStore || store.hasPlayStore }
+
+    /** Catalog id → package name, for the catalog apps that are installed. */
+    val catalogInstalled: StateFlow<Map<String, String>> = apps
         .map { list ->
             val installed = list.orEmpty()
-            appCatalog.filter { c ->
-                (c.source !is StoreSource.PlayStore || store.hasPlayStore) &&
-                    installed.none { c.detect.containsMatchIn(it.packageName) || c.detect.containsMatchIn(it.label) }
-            }
+            catalog.mapNotNull { c ->
+                installed.firstOrNull { c.detect.containsMatchIn(it.packageName) || c.detect.containsMatchIn(it.label) }
+                    ?.let { c.id to it.packageName }
+            }.toMap()
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** OK on a market card: opens the app when it's installed, installs it otherwise. */
+    fun openOrInstallCatalog(item: CatalogApp) {
+        val pkg = catalogInstalled.value[item.id]
+        if (pkg == null || !repo.launch(pkg)) installCatalog(item)
+    }
 
     private val _storeState = MutableStateFlow<Map<String, StoreState>>(emptyMap())
     val storeState: StateFlow<Map<String, StoreState>> = _storeState.asStateFlow()
@@ -442,7 +451,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 setStore(item.id, StoreState.Installing)
                 store.install(file)
                 delay(1500)
-                setStore(item.id, StoreState.Idle) // installer is on screen; the card hides once installed
+                setStore(item.id, StoreState.Idle) // installer is on screen; the card reads 已安装 once it's done
             }.onFailure { setStore(item.id, StoreState.Failed(shortError(it))) }
         }
     }

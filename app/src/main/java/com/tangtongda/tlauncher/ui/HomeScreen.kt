@@ -206,7 +206,7 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
     val mediaPermission by vm.mediaPermission.collectAsStateWithLifecycle()
     val weather by vm.weather.collectAsStateWithLifecycle()
     val weatherCity by vm.weatherCity.collectAsStateWithLifecycle()
-    val catalog by vm.catalog.collectAsStateWithLifecycle()
+    val catalogInstalled by vm.catalogInstalled.collectAsStateWithLifecycle()
     val storeState by vm.storeState.collectAsStateWithLifecycle()
     val openShelfPending by vm.openShelfPending.collectAsStateWithLifecycle()
     val openShelfInstalled by vm.openShelfInstalled.collectAsStateWithLifecycle()
@@ -256,9 +256,10 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
         folderApps = folderApps,
         brand = vm.brand,
         onSetInFolder = vm::setInFolder,
-        catalog = catalog,
+        catalog = vm.catalog,
+        catalogInstalled = catalogInstalled.keys,
         storeState = storeState,
-        onInstallCatalog = vm::installCatalog,
+        onInstallCatalog = vm::openOrInstallCatalog,
         onOpenShelf = vm::openShelf,
         openShelfInstalled = openShelfInstalled,
         onSettings = vm::openSettings, // gear = system settings; the 设置 tile opens ours
@@ -333,6 +334,7 @@ fun HomeContent(
     brand: TvBrand = TvBrand("SONY", "sony"),
     onSetInFolder: (AppInfo, Boolean) -> Unit = { _, _ -> },
     catalog: List<CatalogApp> = emptyList(),
+    catalogInstalled: Set<String> = emptySet(),
     storeState: Map<String, StoreState> = emptyMap(),
     onInstallCatalog: (CatalogApp) -> Unit = {},
     onOpenShelf: () -> Unit = {},
@@ -689,6 +691,7 @@ fun HomeContent(
                             Spacer(Modifier.height(24.dp))
                             StoreSection(
                                 apps = catalog,
+                                installed = catalogInstalled,
                                 states = storeState,
                                 onInstall = onInstallCatalog,
                                 modifier = Modifier.padding(horizontal = SideMargin),

@@ -28,6 +28,14 @@ Tandroid Launcher 是个人、非商业项目。以下资源归各自所有者�
 
 - 「U 盘安装」图标（`ic_sys_usb.xml`）及控制中心图标（`ic_cc_*.xml`）、媒体图标（`ic_sys_media.xml`）：[Material Icons](https://fonts.google.com/icons)，Apache License 2.0。控制中心按钮图标（`ic_nav_control.xml`）为本项目原创。
 
+## 字体
+
+- 时间样式里的三种字体随应用分发，只保留数字和冒号（`app/src/main/res/font/clock_*.ttf`，子集由 [Google Fonts](https://fonts.google.com) 提供）：
+  方衬 [Roboto Slab](https://fonts.google.com/specimen/Roboto+Slab)（Apache License 2.0）、
+  模板 [Saira Stencil One](https://fonts.google.com/specimen/Saira+Stencil+One)（SIL Open Font License 1.1）、
+  科技 [Orbitron](https://fonts.google.com/specimen/Orbitron)（SIL Open Font License 1.1）。
+  其余样式用的是电视系统自带的字体。
+
 ## 数据与内容
 
 - 影视背景图与元数据：[TMDB](https://www.themoviedb.org)。This product uses the TMDB API but is not endorsed or certified by TMDB.
