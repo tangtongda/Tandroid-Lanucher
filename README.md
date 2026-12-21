@@ -136,8 +136,8 @@ cd Tandroid-Lanucher
 
 欢迎通过 [Issues](https://github.com/tangtongda/Tandroid-Lanucher/issues) 反馈问题或建议，也欢迎 Pull Request。界面遵循三条原则：少即是多、统一的毛玻璃风格、选中状态一眼可见。
 
-## 致谢与许可
+## Credits & License
 
-图标、壁纸、字体和数据来源的完整声明见 [CREDITS.md](CREDITS.md)。本产品使用 TMDB API，但未获得 TMDB 的认可或认证。
+Full attributions for icons, wallpapers, fonts and data sources are listed in [CREDITS.md](CREDITS.md). This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-Tandroid Launcher 以 [GPL-3.0](LICENSE) 许可发布。
+Tandroid Launcher is released under the [GNU General Public License v3.0](LICENSE).
