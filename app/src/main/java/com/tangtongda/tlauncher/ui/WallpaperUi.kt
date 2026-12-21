@@ -59,6 +59,7 @@ import com.tangtongda.tlauncher.data.MediaItem
 import com.tangtongda.tlauncher.data.MediaKind
 import com.tangtongda.tlauncher.data.MediaRepository
 import com.tangtongda.tlauncher.data.Wallpaper
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.Dispatchers
@@ -218,10 +219,7 @@ private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra:
                         now.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)) + (dateExtra?.let { " · $it" } ?: ""),
                         style = TextStyle(color = color.copy(alpha = 0.9f), fontSize = dateSize, fontWeight = FontWeight.SemiBold, shadow = shadowStyle),
                     )
-                    Text(
-                        now.format(DateTimeFormatter.ofPattern("HH:mm")),
-                        style = clockDigits(Wallpaper.clockStyle, color.copy(alpha = 0.92f), digits, shadowStyle),
-                    )
+                    ClockDigits(now.format(DateTimeFormatter.ofPattern("HH:mm")), Wallpaper.clockStyle, color.copy(alpha = 0.92f), digits, shadowStyle)
                     if (extra != null) {
                         Text(
                             extra,
@@ -254,16 +252,54 @@ private fun clockDigits(style: Wallpaper.ClockStyle, color: Color, size: android
         Wallpaper.ClockStyle.Bold -> base
         Wallpaper.ClockStyle.Thin -> base.copy(fontWeight = FontWeight.Thin)
         Wallpaper.ClockStyle.Black -> base.copy(fontWeight = FontWeight.Black)
-        // Outlined digits: each stroke of a digit becomes two lines.
-        Wallpaper.ClockStyle.Outline -> base.copy(
-            drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(
-                width = size.value * 0.045f, join = androidx.compose.ui.graphics.StrokeJoin.Round,
-            ),
-        )
+        Wallpaper.ClockStyle.Outline -> base // drawn by ClockDigits, not as plain text
         Wallpaper.ClockStyle.Serif -> base.copy(fontFamily = systemFamily("serif"))
         Wallpaper.ClockStyle.Condensed -> base.copy(fontFamily = systemFamily("sans-serif-condensed"))
         Wallpaper.ClockStyle.Mono -> base.copy(fontFamily = systemFamily("monospace"))
         Wallpaper.ClockStyle.Casual -> base.copy(fontFamily = systemFamily("casual"))
+    }
+}
+
+/**
+ * The clock's digits in [style]. 双线 is the outline of light-weight digits. Stroking the text itself
+ * doesn't work: Roboto's glyphs are built from overlapping shapes (the bowl and the stem of a 6, 9,
+ * 4, 8…), and a stroke draws those inner edges too. So the glyph path is united with itself first
+ * (Path.op), which leaves one clean contour to stroke: each stem becomes two fine lines.
+ */
+@Composable
+private fun ClockDigits(text: String, style: Wallpaper.ClockStyle, color: Color, size: androidx.compose.ui.unit.TextUnit, shadow: Shadow?) {
+    val textStyle = clockDigits(style, color, size, shadow)
+    if (style != Wallpaper.ClockStyle.Outline) {
+        Text(text, style = textStyle)
+        return
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val px = with(density) { size.toPx() }
+    val line = (px * 0.016f).coerceAtLeast(1.5f) // one line's width
+    // The digits as one clean outline: the text's path, united with itself so overlaps dissolve.
+    val paint = remember(px) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+            textSize = px
+        }
+    }
+    val width = remember(text, px) { paint.measureText(text) }
+    val outline = remember(text, px) {
+        val fm = paint.fontMetrics
+        val baseline = (px - (fm.descent - fm.ascent)) / 2f - fm.ascent
+        val raw = android.graphics.Path().also { paint.getTextPath(text, 0, text.length, 0f, baseline, it) }
+        android.graphics.Path().apply { op(raw, android.graphics.Path(), android.graphics.Path.Op.UNION) }
+    }
+    val strokePaint = remember(line, color) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.style = android.graphics.Paint.Style.STROKE
+            strokeWidth = line
+            strokeJoin = android.graphics.Paint.Join.ROUND
+            this.color = android.graphics.Color.argb((color.alpha * 255).toInt(), 255, 255, 255)
+        }
+    }
+    androidx.compose.foundation.Canvas(with(density) { Modifier.width(width.toDp()).height(px.toDp()) }) {
+        drawContext.canvas.nativeCanvas.drawPath(outline, strokePaint)
     }
 }
 
@@ -370,7 +406,7 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
                 val styles = remember { Wallpaper.ClockStyle.entries.filter { it.supported } }
                 OptionRow(
                     "时间样式", Wallpaper.clockStyle.label, selected = null,
-                    trailing = { Text("12:34", style = clockDigits(Wallpaper.clockStyle, Color.White, 26.sp, null)) },
+                    trailing = { ClockDigits("12:34", Wallpaper.clockStyle, Color.White, 26.sp, null) },
                 ) {
                     Wallpaper.setClockStyle(context, styles[(styles.indexOf(Wallpaper.clockStyle) + 1) % styles.size])
                 }
