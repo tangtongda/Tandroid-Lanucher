@@ -75,7 +75,7 @@ object Wallpaper {
         // (alpha follows brightness against the sky); 霓虹 has none, its sky is narrower than the clock.
         Preset("tokyo_tower", "东京塔", R.drawable.bg_preset11, R.drawable.bg_preset11_fg, R.drawable.bg_preset11_thumb, 0.47f, 0.26f, Color.White, clockShadow = false),
         Preset("ice", "冰谷", R.drawable.bg_preset12, R.drawable.bg_preset12_fg, R.drawable.bg_preset12_thumb, 0.5f, 0.31f, Color.White, clockShadow = false),
-        Preset("vernazza", "五渔村", R.drawable.bg_preset13, R.drawable.bg_preset13_fg, R.drawable.bg_preset13_thumb, 0.20f, 0.30f, Color.White, clockShadow = true),
+        Preset("vernazza", "小镇", R.drawable.bg_preset13, R.drawable.bg_preset13_fg, R.drawable.bg_preset13_thumb, 0.56f, 0.24f, Color.White, clockShadow = true),
         Preset("neon", "霓虹", R.drawable.bg_preset14, R.drawable.bg_preset10_fg, R.drawable.bg_preset14_thumb, 0.5f, 0.29f, Color.White, clockShadow = true),
     )
 
