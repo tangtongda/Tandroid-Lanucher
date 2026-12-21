@@ -3,7 +3,7 @@ import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 
-// usage: sky <in image> <out fg png> [localTol=7] [gradMax=26] [modelTol=38] [truth fg png]
+// usage: key <in image> <out fg png> [blueBy=14] [skyBand=0.2]
 // Removes the sky: region-grows from the top edge over pixels that are smooth, change slowly
 // from their neighbour, and look like the colours found in the top band. Keeps the rest.
 let a = CommandLine.arguments

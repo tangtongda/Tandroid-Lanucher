@@ -37,12 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.geometry.Offset
@@ -148,14 +150,15 @@ fun WallpaperLayer(modifier: Modifier = Modifier, clock: Boolean = true, weather
 /** "小雨 7°" for the clock's date line. */
 private fun com.tangtongda.tlauncher.data.Weather?.brief(): String? = this?.let { "${it.description} ${it.temperature}°" }
 
-/** The preset to show now; with 自动轮换 on it changes on the hour. */
+/** The preset to show now; with 自动轮换 on it changes on each multiple of the interval (:00, :05…). */
 @Composable
 private fun currentPreset(): Wallpaper.Preset {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     val rotate = Wallpaper.rotate
-    LaunchedEffect(rotate) {
+    val every = Wallpaper.rotateMs
+    LaunchedEffect(rotate, every) {
         while (rotate) {
-            delay(Wallpaper.ROTATE_MS - System.currentTimeMillis() % Wallpaper.ROTATE_MS + 500)
+            delay(every - System.currentTimeMillis() % every + 500)
             now = System.currentTimeMillis()
         }
     }
@@ -198,7 +201,11 @@ private fun rememberResBitmap(res: Int, half: Boolean): ImageBitmap? {
  * moves by a couple of dp every minute (within ±8 dp), so it doesn't burn into an OLED panel.
  */
 @Composable
-private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra: String? = null, dateExtra: String? = null) {
+private fun BigClock(cx: Float, cy: Float, presetColor: Color, shadow: Boolean, extra: String? = null, dateExtra: String? = null) {
+    // 时间颜色 wins over the preset's own colour (all presets are white today).
+    val tint = Wallpaper.clockTint
+    val color = if (tint == Wallpaper.ClockTint.White) presetColor else tint.color
+    val lunar = Wallpaper.showLunar
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -216,7 +223,9 @@ private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra:
             content = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        now.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)) + (dateExtra?.let { " · $it" } ?: ""),
+                        now.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)) +
+                            (if (lunar) " · " + remember(now.toLocalDate()) { Wallpaper.lunarDate(now.toLocalDate()) } else "") +
+                            (dateExtra?.let { " · $it" } ?: ""),
                         style = TextStyle(color = color.copy(alpha = 0.9f), fontSize = dateSize, fontWeight = FontWeight.SemiBold, shadow = shadowStyle),
                     )
                     ClockDigits(now.format(DateTimeFormatter.ofPattern("HH:mm")), Wallpaper.clockStyle, color.copy(alpha = 0.92f), digits, shadowStyle)
@@ -248,15 +257,15 @@ private fun BigClock(cx: Float, cy: Float, color: Color, shadow: Boolean, extra:
 /** The digits' text style for a [Wallpaper.ClockStyle]; also used, small, for the sample in the panel. */
 private fun clockDigits(style: Wallpaper.ClockStyle, color: Color, size: androidx.compose.ui.unit.TextUnit, shadow: Shadow?): TextStyle {
     val base = TextStyle(color = color, fontSize = size, lineHeight = size, shadow = shadow, fontWeight = FontWeight.Bold)
+    // Bundled fonts hold one weight each; naming it as Bold keeps Compose from faking a bolder one.
+    style.font?.let {
+        return base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(it, FontWeight.Bold)))
+    }
+    style.family?.let { return base.copy(fontFamily = systemFamily(it)) }
     return when (style) {
-        Wallpaper.ClockStyle.Bold -> base
         Wallpaper.ClockStyle.Thin -> base.copy(fontWeight = FontWeight.Thin)
         Wallpaper.ClockStyle.Black -> base.copy(fontWeight = FontWeight.Black)
-        Wallpaper.ClockStyle.Outline -> base // drawn by ClockDigits, not as plain text
-        Wallpaper.ClockStyle.Serif -> base.copy(fontFamily = systemFamily("serif"))
-        Wallpaper.ClockStyle.Condensed -> base.copy(fontFamily = systemFamily("sans-serif-condensed"))
-        Wallpaper.ClockStyle.Mono -> base.copy(fontFamily = systemFamily("monospace"))
-        Wallpaper.ClockStyle.Casual -> base.copy(fontFamily = systemFamily("casual"))
+        else -> base // Bold; 双线 is drawn by ClockDigits, not as plain text
     }
 }
 
@@ -269,6 +278,22 @@ private fun clockDigits(style: Wallpaper.ClockStyle, color: Color, size: android
 @Composable
 private fun ClockDigits(text: String, style: Wallpaper.ClockStyle, color: Color, size: androidx.compose.ui.unit.TextUnit, shadow: Shadow?) {
     val textStyle = clockDigits(style, color, size, shadow)
+    if (style.font != null) {
+        // A bundled font has its own line box (Saira Stencil: 1.58 em against Roboto's 1.17), which pushed
+        // the date line up into the nav bar, and a line height on the style didn't change it. So the text
+        // sits in a box of Roboto's height with its baseline where Roboto's is: presets keep their layout.
+        Text(
+            text, style = textStyle, maxLines = 1,
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                val em = size.toPx()
+                layout(placeable.width, (em * 1.172f).toInt()) {
+                    placeable.place(0, (em * 0.928f).toInt() - placeable[androidx.compose.ui.layout.FirstBaseline])
+                }
+            },
+        )
+        return
+    }
     if (style != Wallpaper.ClockStyle.Outline) {
         Text(text, style = textStyle)
         return
@@ -295,7 +320,7 @@ private fun ClockDigits(text: String, style: Wallpaper.ClockStyle, color: Color,
             this.style = android.graphics.Paint.Style.STROKE
             strokeWidth = line
             strokeJoin = android.graphics.Paint.Join.ROUND
-            this.color = android.graphics.Color.argb((color.alpha * 255).toInt(), 255, 255, 255)
+            this.color = color.toArgb()
         }
     }
     androidx.compose.foundation.Canvas(with(density) { Modifier.width(width.toDp()).height(px.toDp()) }) {
@@ -348,12 +373,14 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     val mode = Wallpaper.mode
-    Text("背景", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+    Text("主题", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
     Spacer(Modifier.height(12.dp))
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Two groups, each under a small caption: 壁纸 (what's behind the tiles) and 时间 (the clock on it).
+        GroupCaption("壁纸", top = 0.dp)
         OptionRow(
             "APP 背景", "跟随选中的应用", selected = mode == Wallpaper.Mode.App,
             modifier = Modifier.focusRequester(first),
@@ -390,32 +417,38 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
                 }
             }
         }
-        // The row only opens the thumbnails; picking one applies it.
-        var showPresets by remember { mutableStateOf(mode == Wallpaper.Mode.Preset) }
+        // Closed until asked for: open, the fourteen thumbnails push the clock's rows far down.
+        var showPresets by remember { mutableStateOf(false) }
+        var showStyles by remember { mutableStateOf(false) }
         OptionRow(
             "预设壁纸",
-            "景深时钟",
+            if (mode == Wallpaper.Mode.Preset) currentPreset().name else "景深时钟",
             selected = mode == Wallpaper.Mode.Preset,
-        ) { showPresets = !showPresets }
-        if (mode != Wallpaper.Mode.App) {
-            OptionRow("显示时间", "", selected = null, toggle = Wallpaper.showClock) {
-                Wallpaper.setShowClock(context, !Wallpaper.showClock)
-            }
-            if (Wallpaper.showClock) {
-                // OK steps to the next one; the row's own sample is the preview.
-                val styles = remember { Wallpaper.ClockStyle.entries.filter { it.supported } }
-                OptionRow(
-                    "时间样式", Wallpaper.clockStyle.label, selected = null,
-                    trailing = { ClockDigits("12:34", Wallpaper.clockStyle, Color.White, 26.sp, null) },
-                ) {
-                    Wallpaper.setClockStyle(context, styles[(styles.indexOf(Wallpaper.clockStyle) + 1) % styles.size])
-                }
+        ) {
+            // Not on a preset yet: switch to the last one and open the thumbnails. Already on: open / close them.
+            if (mode != Wallpaper.Mode.Preset) {
+                Wallpaper.setMode(context, Wallpaper.Mode.Preset)
+                onApplied()
+                showPresets = true
+            } else {
+                showPresets = !showPresets
             }
         }
-        if (showPresets) {
-            OptionRow("自动轮换", "每小时换一张", selected = null, toggle = Wallpaper.rotate) {
+        // Right under their row, so OK visibly does something (they used to open below the clock rows).
+        // Only while 预设壁纸 is the chosen background and its row has been opened: with another
+        // background chosen, none of its rows (rotation, interval, thumbnails) are on screen.
+        if (showPresets && mode == Wallpaper.Mode.Preset) {
+            OptionRow("自动轮换", "", selected = null, toggle = Wallpaper.rotate) {
                 Wallpaper.setRotate(context, !Wallpaper.rotate)
                 onApplied()
+            }
+            if (Wallpaper.rotate) {
+                // OK steps to the next interval, like 时间样式.
+                val steps = Wallpaper.rotateSteps
+                val minutes = Wallpaper.rotateMinutes
+                OptionRow("轮换间隔", if (minutes == 60) "1 小时" else "$minutes 分钟", selected = null) {
+                    Wallpaper.setRotateMinutes(context, steps[(steps.indexOf(minutes) + 1) % steps.size])
+                }
             }
             val current = if (mode == Wallpaper.Mode.Preset) currentPreset().id else null
             // Two per row; the chosen one is outlined.
@@ -428,6 +461,53 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f)) // odd count: keep the last card half width
+                }
+            }
+        }
+        if (mode != Wallpaper.Mode.App) {
+            // The clock is its own thing, whatever the background: a group of its own under a caption.
+            GroupCaption("时间")
+            OptionRow("显示时间", "", selected = null, toggle = Wallpaper.showClock) {
+                Wallpaper.setShowClock(context, !Wallpaper.showClock)
+            }
+            if (Wallpaper.showClock) {
+                // One row for the clock's look; OK opens the colours and the styles right under it,
+                // each shown as it will look, and picking one applies it (no stepping through).
+                val tint = Wallpaper.clockTint
+                OptionRow(
+                    "时间样式", "${Wallpaper.clockStyle.label} · ${tint.label}", selected = null,
+                    trailing = { ClockDigits("12:34", Wallpaper.clockStyle, tint.color, 26.sp, null) },
+                ) { showStyles = !showStyles }
+                if (showStyles) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Wallpaper.ClockTint.entries.forEach { t ->
+                            GlassCard(RoundedCornerShape(12.dp), Modifier.weight(1f).height(40.dp), { Wallpaper.setClockTint(context, t) }, selected = t == tint) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.width(20.dp).height(20.dp).background(t.color, RoundedCornerShape(50)))
+                                }
+                            }
+                        }
+                    }
+                    val styles = remember { Wallpaper.ClockStyle.entries.filter { it.supported } }
+                    styles.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { st ->
+                                GlassCard(
+                                    RoundedCornerShape(12.dp), Modifier.weight(1f).height(66.dp),
+                                    { Wallpaper.setClockStyle(context, st) }, selected = st == Wallpaper.clockStyle,
+                                ) {
+                                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                        ClockDigits("12:34", st, tint.color, 22.sp, null)
+                                        Text(st.label, fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                                    }
+                                }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+                OptionRow("显示农历", "", selected = null, toggle = Wallpaper.showLunar) {
+                    Wallpaper.setShowLunar(context, !Wallpaper.showLunar)
                 }
             }
         }
@@ -527,6 +607,14 @@ private fun OptionRow(
             }
         }
     }
+}
+
+@Composable
+private fun GroupCaption(text: String, top: androidx.compose.ui.unit.Dp = 10.dp) {
+    Text(
+        text, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(start = 6.dp, top = top),
+    )
 }
 
 @Composable

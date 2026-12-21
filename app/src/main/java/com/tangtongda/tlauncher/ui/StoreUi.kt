@@ -77,7 +77,7 @@ private val letterKeys = ('a'..'z').map { it.toString() } + ('0'..'9').map { it.
  * 应用 → 开放市场: apps we can install for the user (official TV editions, GitHub releases).
  * Top: a search bar that's always there, and under it a row of letter keys (Apple TV style) so
  * searching needs no on-screen keyboard. Below: one horizontal row of cards per category, or the
- * search results while there's a query. Each card hides once that app is installed.
+ * search results while there's a query. An installed app keeps its card, which reads 已安装: OK opens it.
  */
 @Composable
 fun StoreSection(
@@ -85,6 +85,7 @@ fun StoreSection(
     states: Map<String, StoreState>,
     onInstall: (CatalogApp) -> Unit,
     modifier: Modifier = Modifier,
+    installed: Set<String> = emptySet(),
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val setQuery = { q: String -> query = q }
@@ -101,19 +102,15 @@ fun StoreSection(
         Spacer(Modifier.height(26.dp))
 
         if (query.isBlank()) {
-            if (apps.isEmpty()) {
-                Hint("都已安装")
-            } else {
-                val present = apps.map { it.category }.distinct()
-                (categoryOrder.filter { it in present } + present.filter { it !in categoryOrder }).forEach { category ->
-                    val group = apps.filter { it.category == category }
-                    SectionTitle(category)
-                    CardRow(group, states, onInstall)
-                }
+            val present = apps.map { it.category }.distinct()
+            (categoryOrder.filter { it in present } + present.filter { it !in categoryOrder }).forEach { category ->
+                val group = apps.filter { it.category == category }
+                SectionTitle(category)
+                CardRow(group, states, installed, onInstall)
             }
         } else {
             val hits = apps.filter { it.matches(query) }
-            if (hits.isEmpty()) Hint("没有找到") else CardRow(hits, states, onInstall)
+            if (hits.isEmpty()) Hint("没有找到") else CardRow(hits, states, installed, onInstall)
         }
     }
 }
@@ -122,7 +119,7 @@ fun StoreSection(
 @Composable
 fun OpenShelfPanel(state: StoreState, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
-        StoreCard(openShelf, state, Modifier.width(150.dp), onOpen)
+        StoreCard(openShelf, state, Modifier.width(150.dp), onClick = onOpen)
     }
 }
 
@@ -253,21 +250,21 @@ private fun Hint(text: String) {
 
 /** One horizontal row of cards; it scrolls sideways as focus moves (like Apple TV shelves). */
 @Composable
-private fun CardRow(apps: List<CatalogApp>, states: Map<String, StoreState>, onInstall: (CatalogApp) -> Unit) {
+private fun CardRow(apps: List<CatalogApp>, states: Map<String, StoreState>, installed: Set<String>, onInstall: (CatalogApp) -> Unit) {
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         // Room for the focused card to grow without being clipped.
         contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
     ) {
         items(apps, key = { it.id }) { app ->
-            StoreCard(app, states[app.id] ?: StoreState.Idle, Modifier.width(150.dp)) { onInstall(app) }
+            StoreCard(app, states[app.id] ?: StoreState.Idle, Modifier.width(150.dp), app.id in installed) { onInstall(app) }
         }
     }
     Spacer(Modifier.height(20.dp))
 }
 
 @Composable
-private fun StoreCard(app: CatalogApp, state: StoreState, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun StoreCard(app: CatalogApp, state: StoreState, modifier: Modifier = Modifier, installed: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Surface(
         onClick = onClick,
@@ -288,7 +285,7 @@ private fun StoreCard(app: CatalogApp, state: StoreState, modifier: Modifier = M
             Text(app.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Spacer(Modifier.height(2.dp))
             if (state == StoreState.Idle) {
-                Text(app.description, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1)
+                Text(if (installed) "已安装" else app.description, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1)
             } else {
                 StatusLine(state)
             }

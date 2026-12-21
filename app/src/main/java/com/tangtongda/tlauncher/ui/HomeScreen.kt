@@ -206,7 +206,7 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
     val mediaPermission by vm.mediaPermission.collectAsStateWithLifecycle()
     val weather by vm.weather.collectAsStateWithLifecycle()
     val weatherCity by vm.weatherCity.collectAsStateWithLifecycle()
-    val catalog by vm.catalog.collectAsStateWithLifecycle()
+    val catalogInstalled by vm.catalogInstalled.collectAsStateWithLifecycle()
     val storeState by vm.storeState.collectAsStateWithLifecycle()
     val openShelfPending by vm.openShelfPending.collectAsStateWithLifecycle()
     val openShelfInstalled by vm.openShelfInstalled.collectAsStateWithLifecycle()
@@ -256,9 +256,10 @@ fun HomeRoute(vm: HomeViewModel = viewModel()) {
         folderApps = folderApps,
         brand = vm.brand,
         onSetInFolder = vm::setInFolder,
-        catalog = catalog,
+        catalog = vm.catalog,
+        catalogInstalled = catalogInstalled.keys,
         storeState = storeState,
-        onInstallCatalog = vm::installCatalog,
+        onInstallCatalog = vm::openOrInstallCatalog,
         onOpenShelf = vm::openShelf,
         openShelfInstalled = openShelfInstalled,
         onSettings = vm::openSettings, // gear = system settings; the 设置 tile opens ours
@@ -333,6 +334,7 @@ fun HomeContent(
     brand: TvBrand = TvBrand("SONY", "sony"),
     onSetInFolder: (AppInfo, Boolean) -> Unit = { _, _ -> },
     catalog: List<CatalogApp> = emptyList(),
+    catalogInstalled: Set<String> = emptySet(),
     storeState: Map<String, StoreState> = emptyMap(),
     onInstallCatalog: (CatalogApp) -> Unit = {},
     onOpenShelf: () -> Unit = {},
@@ -689,6 +691,7 @@ fun HomeContent(
                             Spacer(Modifier.height(24.dp))
                             StoreSection(
                                 apps = catalog,
+                                installed = catalogInstalled,
                                 states = storeState,
                                 onInstall = onInstallCatalog,
                                 modifier = Modifier.padding(horizontal = SideMargin),
@@ -891,8 +894,11 @@ private fun TileMenu(
     // final key-up would otherwise "click" the first item right away, so ignore OK until it has
     // been released once.
     var armed by remember { mutableStateOf(false) }
+    // Control-centre glass rows on a dark translucent panel. The home screen behind stays sharp: this is
+    // a quick action on one tile, not a place of its own (the owner found a frosted backdrop too much).
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             Modifier
                 .onPreviewKeyEvent { event ->
@@ -909,20 +915,20 @@ private fun TileMenu(
                         }
                     }
                 }
-                .width(320.dp)
-                .background(Color(0xFF1C2028), RoundedCornerShape(24.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .width(340.dp)
+                .background(Color(0xB314171C), RoundedCornerShape(26.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(26.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 tile.label,
-                color = TextPrimary,
-                fontSize = 22.sp,
+                color = Color.White,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 6.dp, bottom = 6.dp),
+                modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
             )
             if (onMove != null) MenuItem("移动位置", Modifier.focusRequester(first), onClick = onMove)
             folderAction?.let { (label, action) ->
@@ -935,6 +941,7 @@ private fun TileMenu(
                 }
             }
         }
+        }
     }
 }
 
@@ -943,13 +950,18 @@ private fun MenuItem(text: String, modifier: Modifier = Modifier, destructive: B
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().touchClickable(onClick = onClick),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(16.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        // Control-centre glass: translucent white, hairline edge, white edge on focus.
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)), shape = RoundedCornerShape(16.dp)),
+            focusedBorder = Border(BorderStroke(2.dp, Color.White.copy(alpha = 0.95f)), shape = RoundedCornerShape(16.dp)),
+        ),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.06f),
-            contentColor = if (destructive) Color(0xFFFF6B6B) else TextPrimary,
-            focusedContainerColor = Color.White,
-            focusedContentColor = if (destructive) Color(0xFFD92D20) else Color.Black,
+            containerColor = Color(0x38FFFFFF),
+            contentColor = if (destructive) Color(0xFFFF8A80) else Color.White,
+            focusedContainerColor = Color(0x66FFFFFF),
+            focusedContentColor = if (destructive) Color(0xFFFF8A80) else Color.White,
         ),
     ) {
         Text(

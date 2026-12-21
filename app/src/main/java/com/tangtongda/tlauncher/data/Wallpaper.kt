@@ -30,9 +30,39 @@ object Wallpaper {
      * [family] is a system font family, for the styles that need one: TV ROMs don't all ship
      * them, and a missing one would just look like 粗体, so those styles are not offered there.
      */
-    enum class ClockStyle(val label: String, val family: String? = null) {
+    /** 时间颜色. Soft tints: light enough to keep the clock readable on any preset, like white. */
+    enum class ClockTint(val label: String, val color: Color) {
+        White("白色", Color.White), Cream("暖白", Color(0xFFFFE9C4)), Gold("金色", Color(0xFFFFD479)),
+        Orange("橙色", Color(0xFFFFB483)), Pink("粉色", Color(0xFFFFB3CC)), Purple("紫色", Color(0xFFCDB8FF)),
+        Blue("蓝色", Color(0xFFA6D4FF)), Green("绿色", Color(0xFFB0EBC0)),
+    }
+
+    /** "冬月初三", "闰四月十五": the lunar date for the clock's date line (显示农历). */
+    fun lunarDate(date: java.time.LocalDate = java.time.LocalDate.now()): String {
+        val cal = android.icu.util.ChineseCalendar()
+        cal.timeInMillis = date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() + 12 * 3_600_000L
+        val months = listOf("正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月")
+        val digits = listOf("一", "二", "三", "四", "五", "六", "七", "八", "九", "十")
+        val d = cal.get(android.icu.util.Calendar.DAY_OF_MONTH)
+        val day = when {
+            d <= 10 -> "初" + digits[d - 1]
+            d < 20 -> "十" + digits[d - 11]
+            d == 20 -> "二十"
+            d < 30 -> "廿" + digits[d - 21]
+            else -> "三十"
+        }
+        val leap = if (cal.get(android.icu.util.ChineseCalendar.IS_LEAP_MONTH) == 1) "闰" else ""
+        return leap + months[cal.get(android.icu.util.Calendar.MONTH)] + day
+    }
+
+    /** [family] = a system font family (may be missing on a TV); [font] = a bundled digits-only font. */
+    enum class ClockStyle(val label: String, val family: String? = null, val font: Int? = null) {
         Bold("粗体"), Thin("纤细"), Black("特粗"), Outline("双线"),
-        Serif("衬线", "serif"), Condensed("窄体", "sans-serif-condensed"), Mono("等宽", "monospace"), Casual("手写", "casual");
+        Serif("衬线", "serif"), Slab("方衬", font = com.tangtongda.tlauncher.R.font.clock_slab),
+        Condensed("窄体", "sans-serif-condensed"),
+        Stencil("模板", font = com.tangtongda.tlauncher.R.font.clock_stencil),
+        Tech("科技", font = com.tangtongda.tlauncher.R.font.clock_tech),
+        Mono("等宽", "monospace");
 
         val supported: Boolean by lazy {
             family == null || android.graphics.Typeface.create(family, android.graphics.Typeface.NORMAL) != android.graphics.Typeface.DEFAULT
@@ -87,8 +117,14 @@ object Wallpaper {
         private set
     var clockStyle by mutableStateOf(ClockStyle.Bold)
         private set
-    /** 预设壁纸: a different preset every hour (kinder to OLED panels than one picture all day). */
+    var clockTint by mutableStateOf(ClockTint.White)
+        private set
+    var showLunar by mutableStateOf(false)
+        private set
+    /** 预设壁纸: a different preset every [rotateMinutes] (kinder to OLED panels than one picture all day). */
     var rotate by mutableStateOf(false)
+        private set
+    var rotateMinutes by mutableIntStateOf(60)
         private set
     /** Bumped when the custom picture changes, so the UI reloads it. */
     var customVersion by mutableIntStateOf(0)
@@ -96,11 +132,13 @@ object Wallpaper {
 
     val preset: Preset get() = presets.firstOrNull { it.id == presetId } ?: presets.first()
 
-    const val ROTATE_MS = 60 * 60 * 1000L
+    /** The intervals 轮换间隔 steps through, in minutes. */
+    val rotateSteps = listOf(5, 10, 15, 30, 60)
+    val rotateMs: Long get() = rotateMinutes * 60_000L
 
-    /** The preset on screen at [now]: the chosen one, or this hour's when [rotate] is on. */
+    /** The preset on screen at [now]: the chosen one, or this interval's when [rotate] is on. */
     fun presetAt(now: Long = System.currentTimeMillis()): Preset =
-        if (rotate) presets[((now / ROTATE_MS) % presets.size).toInt()] else preset
+        if (rotate) presets[((now / rotateMs) % presets.size).toInt()] else preset
 
     private const val PREFS = "wallpaper"
 
@@ -110,7 +148,10 @@ object Wallpaper {
         presetId = p.getString("preset", presetId) ?: presetId
         showClock = p.getBoolean("clock", true)
         rotate = p.getBoolean("rotate", false)
+        rotateMinutes = p.getInt("rotateMinutes", 60).takeIf { it in rotateSteps } ?: 60
         clockStyle = ClockStyle.entries.firstOrNull { it.name == p.getString("clockStyle", null) && it.supported } ?: ClockStyle.Bold
+        clockTint = ClockTint.entries.firstOrNull { it.name == p.getString("clockTint", null) } ?: ClockTint.White
+        showLunar = p.getBoolean("lunar", false)
         if (mode == Mode.Custom && !customFile(context).exists()) mode = Mode.App
     }
 
@@ -142,6 +183,21 @@ object Wallpaper {
         save(context)
     }
 
+    fun setClockTint(context: Context, value: ClockTint) {
+        clockTint = value
+        save(context)
+    }
+
+    fun setShowLunar(context: Context, value: Boolean) {
+        showLunar = value
+        save(context)
+    }
+
+    fun setRotateMinutes(context: Context, value: Int) {
+        rotateMinutes = value
+        save(context)
+    }
+
     fun setShowClock(context: Context, value: Boolean) {
         showClock = value
         save(context)
@@ -150,7 +206,8 @@ object Wallpaper {
     private fun save(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("mode", mode.name).putString("preset", presetId).putBoolean("clock", showClock)
-            .putBoolean("rotate", rotate).putString("clockStyle", clockStyle.name).apply()
+            .putBoolean("rotate", rotate).putInt("rotateMinutes", rotateMinutes).putString("clockStyle", clockStyle.name)
+            .putString("clockTint", clockTint.name).putBoolean("lunar", showLunar).apply()
     }
 
     /**
