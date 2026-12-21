@@ -28,8 +28,8 @@ android {
         applicationId = "com.tangtongda.tlauncher"
         minSdk = 26          // Android 8.0+; newer APIs are used behind SDK_INT checks (Sony A80J: Android 10)
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.12.0"
+        versionCode = 18
+        versionName = "0.12.1"
 
         // Shown under 设置 → 关于.
         buildConfigField("String", "BUILD_DATE", "\"${LocalDate.now()}\"")

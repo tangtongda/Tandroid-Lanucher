@@ -169,7 +169,7 @@ private fun MainPage(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val tv = remember { DefaultHome.isTv(context) }
+        val tv = remember { DefaultHome.viaService(context) }
         SettingsRow(
             title = if (tv) "主页键" else "设为默认桌面",
             subtitle = when {
