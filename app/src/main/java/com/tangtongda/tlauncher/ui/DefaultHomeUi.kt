@@ -53,6 +53,15 @@ import com.tangtongda.tlauncher.HomeButtonService
 object DefaultHome {
     fun isTv(context: Context) = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
+    /** Whether this build can be chosen as the home app at all (the legacy build has no HOME filter). */
+    fun declaresHome(context: Context): Boolean {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return context.packageManager.queryIntentActivities(home, 0).any { it.activityInfo?.packageName == context.packageName }
+    }
+
+    /** Home key through the 无障碍 service: on TVs (they don't let you change the launcher), and whenever we can't be the home app. */
+    fun viaService(context: Context) = isTv(context) || !declaresHome(context)
+
     fun isDefault(context: Context): Boolean {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         return context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
@@ -103,7 +112,7 @@ fun DefaultHomePrompt() {
     }
     if (!show) return
 
-    val tv = remember { DefaultHome.isTv(context) }
+    val tv = remember { DefaultHome.viaService(context) }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         ok = DefaultHome.homeButtonOk(context)
     }
