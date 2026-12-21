@@ -15,6 +15,9 @@ Tandroid Launcher 是个人、非商业项目。以下资源归各自所有者�
 - 系统快捷方式与天气定位的图标（应用管理、网络、原桌面、定位）来自 [Icons8](https://icons8.com)（免费许可，需署名）。
   文件：`app/src/main/res/drawable/ic8_*.png`。
 
+- 顶栏的 VPN 图标（火箭发射）来自 [Icons8](https://icons8.com)（免费许可，需署名），显示时着色为白色。
+  文件：`app/src/main/res/drawable-nodpi/ic_nav_vpn.png`。
+
 - 「系统应用」文件夹使用的电视品牌标志（Sony、Hisense、TCL、FFALCON 雷鸟、Xiaomi、Samsung、LG、Philips、Sharp、Skyworth、Google）
   为各公司的注册商标，仅用于在对应品牌的电视上标识其预装应用，不代表与这些公司有任何关联。
   文件：`app/src/main/res/drawable/banner_brand_*.png`。
