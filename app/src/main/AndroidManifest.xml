@@ -80,12 +80,8 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Makes it a Home (launcher) candidate -->
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
+            <!-- legacy: no HOME filter. TCL (TV+OS 3.0, Android 8) refuses to install any APK that declares
+                 a home activity; the Home key comes through HomeButtonService instead. -->
         </activity>
 
         <!-- Home button on Google TV: turned on by the user in 设置 → 无障碍 (see HomeButtonService) -->
