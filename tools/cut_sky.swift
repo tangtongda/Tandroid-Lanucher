@@ -3,7 +3,7 @@ import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 
-// usage: sky <in image> <out fg png> [localTol=7] [gradMax=26] [modelTol=38] [truth fg png]
+// usage: sky <in image> <out fg png> [localTol=7] [gradMax=26] [modelTol=38] [truth fg png | -] [jump=0]
 // Removes the sky: region-grows from the top edge over pixels that are smooth, change slowly
 // from their neighbour, and look like the colours found in the top band. Keeps the rest.
 let a = CommandLine.arguments
@@ -21,6 +21,7 @@ let (w, h, px) = load(a[1])
 let localTol = a.count > 3 ? Int(a[3])! : 7
 let gradMax = a.count > 4 ? Int(a[4])! : 26
 let modelTol = a.count > 5 ? Int(a[5])! : 38
+let jump = a.count > 7 ? Int(a[7])! : 0
 let n = w * h
 @inline(__always) func lum(_ i: Int) -> Int { (Int(px[i*4]) * 54 + Int(px[i*4+1]) * 183 + Int(px[i*4+2]) * 19) >> 8 }
 // light blur of luminance (3x3) then gradient, so JPEG noise doesn't read as texture
@@ -56,11 +57,20 @@ while head < queue.count {
         if nx < 0 || ny < 0 || nx >= w || ny >= h { continue }
         let j = ny * w + nx
         if sky[j] { continue }
-        if grad[j] > gradMax { continue }
         let d = abs(Int(px[j*4]) - Int(px[i*4])) + abs(Int(px[j*4+1]) - Int(px[i*4+1])) + abs(Int(px[j*4+2]) - Int(px[i*4+2]))
-        if d > localTol { continue }
-        if !nearModel(j) { continue }
-        sky[j] = true; queue.append(j)
+        if grad[j] <= gradMax && d <= localTol && nearModel(j) { sky[j] = true; queue.append(j); continue }
+        // Thin things in front of the sky (overhead wires): step over up to `jump` pixels when sky continues behind.
+        if jump > 0 { for k in 2...jump {
+            let fx = x + dx * k, fy = y + dy * k
+            if fx < 0 || fy < 0 || fx >= w || fy >= h { break }
+            let f = fy * w + fx
+            if sky[f] { break }
+            let df = abs(Int(px[f*4]) - Int(px[i*4])) + abs(Int(px[f*4+1]) - Int(px[i*4+1])) + abs(Int(px[f*4+2]) - Int(px[i*4+2]))
+            if grad[f] <= gradMax && df <= localTol * 3 && nearModel(f) {
+                for m in 1...k { sky[(y + dy * m) * w + x + dx * m] = true }
+                queue.append(f); break
+            }
+        } }
     }
 }
 // clean up: majority filter (radius r) a few times closes pinholes in the sky and removes specks
@@ -107,7 +117,7 @@ let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: a[2]) as CFURL, 
 CGImageDestinationAddImage(dest, octx.makeImage()!, nil); CGImageDestinationFinalize(dest)
 let skyShare = Double(sky.filter { $0 }.count) / Double(n)
 var msg = String(format: "sky %.1f%%", skyShare * 100)
-if a.count > 6 { let t = load(a[6]); var inter = 0, uni = 0
+if a.count > 6 && a[6] != "-" { let t = load(a[6]); var inter = 0, uni = 0
     for i in 0..<n { let tf = t.px[i*4+3] > 127, mf = !sky[i]; if tf && mf { inter += 1 }; if tf || mf { uni += 1 } }
     msg += String(format: "  IoU vs existing %.3f", Double(inter) / Double(uni)) }
 print(msg)
