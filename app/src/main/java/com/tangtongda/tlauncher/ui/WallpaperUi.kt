@@ -373,12 +373,14 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     val mode = Wallpaper.mode
-    Text("背景", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+    Text("主题", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
     Spacer(Modifier.height(12.dp))
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Two groups, each under a small caption: 壁纸 (what's behind the tiles) and 时间 (the clock on it).
+        GroupCaption("壁纸", top = 0.dp)
         OptionRow(
             "APP 背景", "跟随选中的应用", selected = mode == Wallpaper.Mode.App,
             modifier = Modifier.focusRequester(first),
@@ -433,7 +435,9 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
             }
         }
         // Right under their row, so OK visibly does something (they used to open below the clock rows).
-        if (showPresets) {
+        // Only while 预设壁纸 is the chosen background and its row has been opened: with another
+        // background chosen, none of its rows (rotation, interval, thumbnails) are on screen.
+        if (showPresets && mode == Wallpaper.Mode.Preset) {
             OptionRow("自动轮换", "", selected = null, toggle = Wallpaper.rotate) {
                 Wallpaper.setRotate(context, !Wallpaper.rotate)
                 onApplied()
@@ -462,10 +466,7 @@ private fun WallpaperOptions(onPick: () -> Unit, onApplied: () -> Unit) {
         }
         if (mode != Wallpaper.Mode.App) {
             // The clock is its own thing, whatever the background: a group of its own under a caption.
-            Text(
-                "时间", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 6.dp, top = 10.dp),
-            )
+            GroupCaption("时间")
             OptionRow("显示时间", "", selected = null, toggle = Wallpaper.showClock) {
                 Wallpaper.setShowClock(context, !Wallpaper.showClock)
             }
@@ -606,6 +607,14 @@ private fun OptionRow(
             }
         }
     }
+}
+
+@Composable
+private fun GroupCaption(text: String, top: androidx.compose.ui.unit.Dp = 10.dp) {
+    Text(
+        text, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(start = 6.dp, top = top),
+    )
 }
 
 @Composable

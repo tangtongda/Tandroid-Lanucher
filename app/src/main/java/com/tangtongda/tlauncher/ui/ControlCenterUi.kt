@@ -219,8 +219,8 @@ fun ControlCenterDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                     // 背景: more used than 声音, so it sits on the bottom row next to 系统设置.
                     RoundButton(
-                        R.drawable.ic_cc_wallpaper, "背景", active = wallpaperActive,
-                        modifier = Modifier.focusRequester(wallpaperFocus).then(hintOn("背景")),
+                        R.drawable.ic_cc_wallpaper, "主题", active = wallpaperActive,
+                        modifier = Modifier.focusRequester(wallpaperFocus).then(hintOn("主题")),
                     ) {
                         settingsOpen = false
                         wallpaperOpen = true
