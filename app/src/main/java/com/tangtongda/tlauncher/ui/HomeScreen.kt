@@ -894,12 +894,10 @@ private fun TileMenu(
     // final key-up would otherwise "click" the first item right away, so ignore OK until it has
     // been released once.
     var armed by remember { mutableStateOf(false) }
-    // Same look as the control centre: the screen behind, frosted, and glass rows floating on it.
-    val activity = LocalContext.current as? android.app.Activity
-    remember { Frost.capture(activity) }
+    // Control-centre glass rows on a dark translucent panel. The home screen behind stays sharp: this is
+    // a quick action on one tile, not a place of its own (the owner found a frosted backdrop too much).
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-        FrostBackground(dim = 0.3f)
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             Modifier
@@ -917,7 +915,10 @@ private fun TileMenu(
                         }
                     }
                 }
-                .width(320.dp),
+                .width(340.dp)
+                .background(Color(0xB314171C), RoundedCornerShape(26.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(26.dp))
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
