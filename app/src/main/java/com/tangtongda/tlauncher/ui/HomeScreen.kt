@@ -894,8 +894,13 @@ private fun TileMenu(
     // final key-up would otherwise "click" the first item right away, so ignore OK until it has
     // been released once.
     var armed by remember { mutableStateOf(false) }
+    // Same look as the control centre: the screen behind, frosted, and glass rows floating on it.
+    val activity = LocalContext.current as? android.app.Activity
+    remember { Frost.capture(activity) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        FrostBackground(dim = 0.3f)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             Modifier
                 .onPreviewKeyEvent { event ->
@@ -912,20 +917,17 @@ private fun TileMenu(
                         }
                     }
                 }
-                .width(320.dp)
-                .background(Color(0xFF1C2028), RoundedCornerShape(24.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .width(320.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 tile.label,
-                color = TextPrimary,
-                fontSize = 22.sp,
+                color = Color.White,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 6.dp, bottom = 6.dp),
+                modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
             )
             if (onMove != null) MenuItem("移动位置", Modifier.focusRequester(first), onClick = onMove)
             folderAction?.let { (label, action) ->
@@ -938,6 +940,7 @@ private fun TileMenu(
                 }
             }
         }
+        }
     }
 }
 
@@ -946,13 +949,18 @@ private fun MenuItem(text: String, modifier: Modifier = Modifier, destructive: B
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().touchClickable(onClick = onClick),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(16.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        // Control-centre glass: translucent white, hairline edge, white edge on focus.
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)), shape = RoundedCornerShape(16.dp)),
+            focusedBorder = Border(BorderStroke(2.dp, Color.White.copy(alpha = 0.95f)), shape = RoundedCornerShape(16.dp)),
+        ),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.06f),
-            contentColor = if (destructive) Color(0xFFFF6B6B) else TextPrimary,
-            focusedContainerColor = Color.White,
-            focusedContentColor = if (destructive) Color(0xFFD92D20) else Color.Black,
+            containerColor = Color(0x38FFFFFF),
+            contentColor = if (destructive) Color(0xFFFF8A80) else Color.White,
+            focusedContainerColor = Color(0x66FFFFFF),
+            focusedContentColor = if (destructive) Color(0xFFFF8A80) else Color.White,
         ),
     ) {
         Text(
