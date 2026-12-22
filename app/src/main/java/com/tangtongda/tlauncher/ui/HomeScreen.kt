@@ -953,7 +953,7 @@ private fun TileMenu(
 private fun MenuItem(text: String, modifier: Modifier = Modifier, destructive: Boolean = false, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().touchClickable(onClick = onClick),
+        modifier = modifier.fillMaxWidth().menuSound().touchClickable(onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(16.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
         // Control-centre glass: translucent white, hairline edge, white edge on focus.
@@ -1618,7 +1618,7 @@ private fun SystemFolderDialog(
                             Surface(
                                 onClick = { onLaunch(app) },
                                 onLongClick = { onLongPress(app) },
-                                modifier = focusMod.fillMaxWidth().aspectRatio(16f / 9f)
+                                modifier = focusMod.menuSound().fillMaxWidth().aspectRatio(16f / 9f)
                                     .touchClickable(onLongClick = { onLongPress(app) }) { onLaunch(app) },
                                 shape = ClickableSurfaceDefaults.shape(shape = TileShape),
                                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),

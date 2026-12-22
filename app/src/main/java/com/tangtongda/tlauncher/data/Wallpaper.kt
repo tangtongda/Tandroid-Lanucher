@@ -30,11 +30,14 @@ object Wallpaper {
      * [family] is a system font family, for the styles that need one: TV ROMs don't all ship
      * them, and a missing one would just look like 粗体, so those styles are not offered there.
      */
-    /** 时间颜色. Soft tints: light enough to keep the clock readable on any preset, like white. */
+    /**
+     * 时间颜色. Saturated but bright: the pale pastels of 0.12.4 washed out on the photos, worst with
+     * the thin styles (双线, 细体), so every tint except white carries real colour now.
+     */
     enum class ClockTint(val label: String, val color: Color) {
-        White("白色", Color.White), Cream("暖白", Color(0xFFFFE9C4)), Gold("金色", Color(0xFFFFD479)),
-        Orange("橙色", Color(0xFFFFB483)), Pink("粉色", Color(0xFFFFB3CC)), Purple("紫色", Color(0xFFCDB8FF)),
-        Blue("蓝色", Color(0xFFA6D4FF)), Green("绿色", Color(0xFFB0EBC0)),
+        White("白色", Color.White), Cream("暖白", Color(0xFFFFD98A)), Gold("金色", Color(0xFFFFBE1A)),
+        Orange("橙色", Color(0xFFFF8A3D)), Pink("粉色", Color(0xFFFF6FA5)), Purple("紫色", Color(0xFFA77BFF)),
+        Blue("蓝色", Color(0xFF45AEFF)), Green("绿色", Color(0xFF3FD27E)),
     }
 
     /** "冬月初三", "闰四月十五": the lunar date for the clock's date line (显示农历). */
@@ -97,14 +100,14 @@ object Wallpaper {
         Preset("coast", "海岸", R.drawable.bg_preset4, R.drawable.bg_preset4_fg, R.drawable.bg_preset4_thumb, 0.26f, 0.27f, Color.White, clockShadow = true),
         Preset("braies", "湖畔", R.drawable.bg_preset9, R.drawable.bg_preset9_fg, R.drawable.bg_preset9_thumb, 0.425f, 0.165f, Color.White, clockShadow = true),
         Preset("kamakura", "镰仓", R.drawable.bg_preset8, R.drawable.bg_preset8_fg, R.drawable.bg_preset8_thumb, 0.5f, 0.40f, Color.White, clockShadow = true),
-        Preset("tokyo", "东京", R.drawable.bg_preset7, R.drawable.bg_preset7_fg, R.drawable.bg_preset7_thumb, 0.5f, 0.25f, Color.White, clockShadow = false),
+        Preset("tokyo", "Tokyo", R.drawable.bg_preset7, R.drawable.bg_preset7_fg, R.drawable.bg_preset7_thumb, 0.5f, 0.25f, Color.White, clockShadow = false),
         // No depth here: the only open sky is narrower than the clock, so its cut-out is empty
         // (the clock stays in front of the buildings).
-        Preset("shibuya", "涩谷", R.drawable.bg_preset10, R.drawable.bg_preset10_fg, R.drawable.bg_preset10_thumb, 0.5f, 0.22f, Color.White, clockShadow = true),
+        Preset("shibuya", "Shibuya", R.drawable.bg_preset10, R.drawable.bg_preset10_fg, R.drawable.bg_preset10_thumb, 0.5f, 0.22f, Color.White, clockShadow = true),
         // Recovered from pictures pasted into the chat (2000 px wide). Soft cut-outs from tools/cut_matte.swift
         // (alpha follows brightness against the sky). Osaka replaced 霓虹 in 0.12.3 (same asset number).
         Preset("tokyo_tower", "东京塔", R.drawable.bg_preset11, R.drawable.bg_preset11_fg, R.drawable.bg_preset11_thumb, 0.47f, 0.26f, Color.White, clockShadow = false),
-        Preset("ice", "冰谷", R.drawable.bg_preset12, R.drawable.bg_preset12_fg, R.drawable.bg_preset12_thumb, 0.5f, 0.31f, Color.White, clockShadow = false),
+        Preset("ice", "极光", R.drawable.bg_preset12, R.drawable.bg_preset12_fg, R.drawable.bg_preset12_thumb, 0.5f, 0.31f, Color.White, clockShadow = false),
         Preset("vernazza", "小镇", R.drawable.bg_preset13, R.drawable.bg_preset13_fg, R.drawable.bg_preset13_thumb, 0.56f, 0.24f, Color.White, clockShadow = true),
         Preset("osaka", "Osaka", R.drawable.bg_preset14, R.drawable.bg_preset14_fg, R.drawable.bg_preset14_thumb, 0.55f, 0.30f, Color.White, clockShadow = true),
     )

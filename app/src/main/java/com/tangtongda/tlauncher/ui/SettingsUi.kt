@@ -358,7 +358,7 @@ private fun SettingsRow(
     var focused by remember { mutableStateOf(false) }
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.touchClickable(onClick = onClick),
+        modifier = modifier.fillMaxWidth().menuSound().onFocusChanged { focused = it.isFocused }.touchClickable(onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(16.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         // Same glass as the control centre: focus lightens the row and outlines it in white.

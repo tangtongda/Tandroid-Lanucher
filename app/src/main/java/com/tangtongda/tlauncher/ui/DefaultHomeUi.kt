@@ -173,7 +173,7 @@ private fun Context.startSafely(intent: Intent) {
 internal fun PromptButton(text: String, primary: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onClick,
-        modifier = modifier.touchClickable(onClick = onClick),
+        modifier = modifier.menuSound().touchClickable(onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
         colors = ClickableSurfaceDefaults.colors(

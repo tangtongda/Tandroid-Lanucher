@@ -5,7 +5,12 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -20,12 +25,17 @@ import com.tangtongda.tlauncher.R
  * Still follows the system "sound effects" switch, so they stay silent if the user turned them off.
  * A focus change only sounds when it came from a D-pad press just now, not when the app moves
  * focus by itself (opening, returning to the top…).
+ *
+ * Menus (dialogs over the home screen) use [menuSound] on their focusable items instead: quiet,
+ * soft marimba-like notes, so moving around a menu sounds different from moving around the home screen.
  */
 object UiSounds {
     private var pool: SoundPool? = null
     private var navH = 0
     private var navV = 0
     private var select = 0
+    private var menuH = 0
+    private var menuV = 0
 
     private var lastKeyAt = 0L
     private var lastHorizontal = false
@@ -45,6 +55,8 @@ object UiSounds {
         navH = p.load(app, R.raw.ui_nav_h, 1)
         navV = p.load(app, R.raw.ui_nav_v, 1)
         select = p.load(app, R.raw.ui_select, 1)
+        menuH = p.load(app, R.raw.ui_menu_h, 1)
+        menuV = p.load(app, R.raw.ui_menu_v, 1)
         pool = p
         return p
     }
@@ -71,6 +83,13 @@ object UiSounds {
         play(context, if (lastHorizontal) navH else navV, 0.7f)
     }
 
+    /** Focus moved inside a menu (control centre, settings, 主题…): a soft marimba note for left / right, a rounder lower one for up / down. */
+    fun menuMoved(context: Context) {
+        if (SystemClock.uptimeMillis() - lastKeyAt > 400) return
+        lastKeyAt = 0
+        play(context, if (lastHorizontal) menuH else menuV, 0.7f)
+    }
+
     fun click(context: Context) = play(context, select, 0.8f)
 
     private fun play(context: Context, id: Int, volume: Float) {
@@ -80,4 +99,15 @@ object UiSounds {
             ensure(context).play(id, volume, volume, 1, 0, 1f)
         }
     }
+}
+
+/**
+ * For every focusable item inside a menu: plays [UiSounds.menuMoved] when a D-pad press moves focus
+ * onto it. Dialogs are separate windows, so the screen-level key hook doesn't see their keys; the item
+ * records the press itself (the key reaches the focused item before focus moves on).
+ */
+fun Modifier.menuSound(): Modifier = composed {
+    val context = LocalContext.current
+    onPreviewKeyEvent { UiSounds.onKey(it); false }
+        .onFocusChanged { if (it.isFocused) UiSounds.menuMoved(context) }
 }

@@ -263,7 +263,7 @@ private fun GlassTile(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.touchClickable(onClick = onClick),
+        modifier = modifier.menuSound().touchClickable(onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
         border = ClickableSurfaceDefaults.border(

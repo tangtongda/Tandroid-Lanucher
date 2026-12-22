@@ -5,6 +5,8 @@ Generates the launcher's interface sounds (original, synthesized; no samples are
   ui_nav_h.wav   focus moved left/right  (A4, soft low "tock" + short airy reverb)
   ui_nav_v.wav   focus moved up/down     (G4, same timbre, a touch lower)
   ui_select.wav  OK / open               (C4 -> G4 two-note "pop", longer tail)
+  ui_menu_h.wav  menu focus left/right   (G3, soft-mallet marimba, quiet)
+  ui_menu_v.wav  menu focus up/down      (E3, round sine bop, quiet)
 
 Usage (needs numpy):
     python3 tools/make_sounds.py                 # writes into app/src/main/res/raw/
@@ -73,3 +75,18 @@ a = tone([262, 524, 131], 0.22, 0.003, 0.07, [1.0, 0.1, 0.3])    # C4
 b = tone([392, 784, 196], 0.26, 0.003, 0.09, [1.0, 0.08, 0.25])   # G4
 sel = np.zeros(int(SR * 0.3)); sel[: len(a)] += a; sel[int(SR * 0.035): int(SR * 0.035) + len(b)] += b * 0.8
 save("ui_select.wav", finish(lowpass(reverb(sel, tail=0.7, decay=0.25, mix=0.36, bright=2000), 2200), peak=0.55))
+
+# Menu focus moves (control centre, settings, 主题…): set apart from the glassy home-screen tick, and
+# quieter (peak 0.3). The owner picked these two from six candidates; a piano note and a synth bass
+# were rejected before (sharp / not pleasant). Both are plain decaying sines with a slow attack and no
+# noise: what makes them pleasant is how little is in them.
+def menu_note(partials, dur, attack, cutoff, mix):
+    n = int(SR * dur); t = np.arange(n) / SR
+    s = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t / d) for f, a, d in partials)
+    s = s * np.clip(t / attack, 0, 1)
+    return finish(lowpass(reverb(s, tail=0.4, decay=0.14, mix=mix, bright=1500), cutoff), peak=0.3)
+
+# left / right: soft-mallet marimba, G3 — the fundamental plus the bar's 4th harmonic, gone at once
+save("ui_menu_h.wav", menu_note([(196, 1.0, 0.11), (784, 0.18, 0.025)], 0.4, 0.004, 1800, 0.18))
+# up / down: a round "bop", E3 with a quiet octave (lower than left / right, like the home ticks)
+save("ui_menu_v.wav", menu_note([(165, 1.0, 0.09), (330, 0.3, 0.06)], 0.35, 0.010, 1200, 0.15))

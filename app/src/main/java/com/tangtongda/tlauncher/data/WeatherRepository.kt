@@ -83,15 +83,23 @@ class WeatherRepository(context: Context) {
             ?: null.also { Log.w(TAG, "no weather provider reachable") }
     }
 
-    /** CMA station id for a city name ("58457|杭州|Hangzhou|中国" → 58457); exact name match preferred. */
+    /**
+     * CMA station id for a city name ("58457|杭州|Hangzhou|中国" → 58457): the station with that exact
+     * name, else one whose name starts with it (长沙 → 长沙市, 香港 → 香港天文台), else none. Never just
+     * the first hit: 上海 and 重庆 have no station of that name, and the first hits were 上党 (Shanxi)
+     * and 延庆 (Beijing), so the weather showed another city's. With none, Open-Meteo's geocoder places it.
+     */
+    // Our own name, like every request of ours (no browser User-Agent); CMA answers it the same.
+    private val CMA_HEADERS = mapOf("User-Agent" to "Tandroid-Launcher", "Referer" to "https://weather.cma.cn/")
+
     private fun cmaStation(city: String): String? {
         val q = URLEncoder.encode(city, "UTF-8")
         val json = cache.get("cma:ac:$city", ttlMs = 30L * 24 * 60 * 60 * 1000) {
-            httpGet("https://weather.cma.cn/api/autocomplete?q=$q&limit=10", mapOf("User-Agent" to "Mozilla/5.0", "Referer" to "https://weather.cma.cn/"))
+            httpGet("https://weather.cma.cn/api/autocomplete?q=$q&limit=10", CMA_HEADERS)
         } ?: return null
         val list = JSONObject(json).optJSONArray("data") ?: return null
         val rows = (0 until list.length()).map { list.optString(it).split('|') }.filter { it.size >= 2 }
-        return (rows.firstOrNull { it[1] == city } ?: rows.firstOrNull())?.get(0)
+        return (rows.firstOrNull { it[1] == city } ?: rows.firstOrNull { it[1].startsWith(city) })?.get(0)
     }
 
     private fun openMeteo(place: Place): Weather? {
@@ -111,7 +119,7 @@ class WeatherRepository(context: Context) {
     private fun cmaRaw(stationId: String? = null): JSONObject {
         val query = stationId?.let { "?stationid=$it" }.orEmpty()
         val json = cache.get("cma:view$query", ttlMs = 30 * 60 * 1000L) {
-            httpGet("https://weather.cma.cn/api/weather/view$query", mapOf("User-Agent" to "Mozilla/5.0", "Referer" to "https://weather.cma.cn/"))
+            httpGet("https://weather.cma.cn/api/weather/view$query", CMA_HEADERS)
         } ?: error("no data")
         val root = JSONObject(json)
         if (root.optInt("code", -1) != 0) error("code ${root.optInt("code")}")

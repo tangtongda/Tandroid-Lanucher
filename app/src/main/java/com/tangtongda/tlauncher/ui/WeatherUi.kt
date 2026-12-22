@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -435,6 +436,9 @@ fun WeatherDetailDialog(
                     .align(Alignment.TopEnd)
                     .padding(horizontal = 48.dp, vertical = 30.dp)
                     .zIndex(1f) // above the forecast content, which is composed after it
+                    // Not focusable under the city list: Up / Right from its top row used to move focus
+                    // here, behind the list, where it looked lost and the arrows did nothing.
+                    .focusProperties { canFocus = !picking }
                     .focusRequester(cityButton),
             )
             LaunchedEffect(picking) { if (!picking) runCatching { cityButton.requestFocus() } }
@@ -641,7 +645,7 @@ private fun PillButton(
     val shape = RoundedCornerShape(50)
     Surface(
         onClick = onClick,
-        modifier = modifier.touchClickable(onClick = onClick),
+        modifier = modifier.menuSound().touchClickable(onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
         border = ClickableSurfaceDefaults.border(
