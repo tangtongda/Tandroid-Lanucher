@@ -194,7 +194,7 @@ private fun RecentCard(app: AppInfo, index: Int, modifier: Modifier, onClick: ()
         }
         Surface(
             onClick = onClick,
-            modifier = modifier
+            modifier = modifier.menuSound()
                 .width(420.dp)
                 .height(236.dp)
                 .shadow(10.dp, RoundedCornerShape(26.dp), ambientColor = Color.Black, spotColor = Color.Black)
@@ -217,7 +217,7 @@ private fun RecentCard(app: AppInfo, index: Int, modifier: Modifier, onClick: ()
 private fun Pill(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        modifier = modifier.touchClickable(onClick = onClick),
+        modifier = modifier.menuSound().touchClickable(onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
         colors = ClickableSurfaceDefaults.colors(

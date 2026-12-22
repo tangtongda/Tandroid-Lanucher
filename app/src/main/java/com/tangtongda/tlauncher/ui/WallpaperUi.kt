@@ -205,6 +205,9 @@ private fun BigClock(cx: Float, cy: Float, presetColor: Color, shadow: Boolean, 
     // 时间颜色 wins over the preset's own colour (all presets are white today).
     val tint = Wallpaper.clockTint
     val color = if (tint == Wallpaper.ClockTint.White) presetColor else tint.color
+    // White is softened a little so it doesn't glare; a tint is drawn at full strength, or it fades into the photo.
+    val textAlpha = if (tint == Wallpaper.ClockTint.White) 0.9f else 1f
+    val digitAlpha = if (tint == Wallpaper.ClockTint.White) 0.92f else 1f
     val lunar = Wallpaper.showLunar
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -226,13 +229,13 @@ private fun BigClock(cx: Float, cy: Float, presetColor: Color, shadow: Boolean, 
                         now.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)) +
                             (if (lunar) " · " + remember(now.toLocalDate()) { Wallpaper.lunarDate(now.toLocalDate()) } else "") +
                             (dateExtra?.let { " · $it" } ?: ""),
-                        style = TextStyle(color = color.copy(alpha = 0.9f), fontSize = dateSize, fontWeight = FontWeight.SemiBold, shadow = shadowStyle),
+                        style = TextStyle(color = color.copy(alpha = textAlpha), fontSize = dateSize, fontWeight = FontWeight.SemiBold, shadow = shadowStyle),
                     )
-                    ClockDigits(now.format(DateTimeFormatter.ofPattern("HH:mm")), Wallpaper.clockStyle, color.copy(alpha = 0.92f), digits, shadowStyle)
+                    ClockDigits(now.format(DateTimeFormatter.ofPattern("HH:mm")), Wallpaper.clockStyle, color.copy(alpha = digitAlpha), digits, shadowStyle)
                     if (extra != null) {
                         Text(
                             extra,
-                            style = TextStyle(color = color.copy(alpha = 0.9f), fontSize = dateSize, fontWeight = FontWeight.Medium, shadow = shadowStyle),
+                            style = TextStyle(color = color.copy(alpha = textAlpha), fontSize = dateSize, fontWeight = FontWeight.Medium, shadow = shadowStyle),
                         )
                     }
                 }
@@ -678,7 +681,7 @@ private fun GlassCard(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.touchClickable(onClick = onClick),
+        modifier = modifier.menuSound().touchClickable(onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
         border = ClickableSurfaceDefaults.border(
